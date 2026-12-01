@@ -64,6 +64,7 @@ main{max-width:1000px;margin:0 auto;padding:20px 16px 60px}
 .kpi.click{cursor:pointer}.kpi.click:hover{filter:brightness(1.08)}.kpi.sel{outline:3px solid var(--ink);outline-offset:2px}.dtl tr[data-id]{cursor:pointer}.dtl tr[data-id]:hover{background:#F8FAFB}
 .click{cursor:pointer}.lg.click:hover,.hb.click:hover,.mcol small.click:hover{text-decoration:underline}.stack i.click:hover{filter:brightness(1.15)}
 .mem .btn{padding:4px 10px}.mem select{padding:4px 6px;border:1px solid var(--line);border-radius:6px}.mem>span:last-child{display:flex;gap:6px;align-items:center}
+.srow{display:grid;grid-template-columns:1fr 90px auto auto auto;gap:6px;margin-bottom:6px}.srow input,.srow select{padding:6px;border:1px solid var(--line);border-radius:6px;min-width:0}.srow button{border:1px solid var(--line);background:#fff;border-radius:6px;min-width:30px}.srow button:disabled{opacity:.4}
 .empty{padding:36px 16px;text-align:center;color:var(--mute)}
 dialog{border:0;border-radius:12px;padding:22px;width:min(620px,94vw);box-shadow:0 12px 40px #0004}
 dialog::backdrop{background:#13242D88}
@@ -75,6 +76,8 @@ dialog h2{margin:0 0 14px;font-size:19px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
 </head>
 <body>
 
@@ -82,11 +85,13 @@ dialog h2{margin:0 0 14px;font-size:19px}
   <h1>Lynco</h1>
   <p id="authSub">Sign in to your workspace.</p>
   <label class="field hide" id="bizWrap"><span>Business name</span><input id="biz" autocomplete="organization"></label>
-  <label class="field"><span>Email</span><input id="email" type="email" autocomplete="email"></label>
-  <label class="field"><span>Password</span><input id="pass" type="password" autocomplete="current-password"></label>
+  <label class="field" id="emailWrap"><span>Email</span><input id="email" type="email" autocomplete="email"></label>
+  <label class="field" id="passWrap"><span>Password</span><input id="pass" type="password" autocomplete="current-password"></label>
+  <label class="field hide" id="npWrap"><span>New password (at least 8 characters)</span><input id="np" type="password" autocomplete="new-password"></label>
   <div class="err" id="authErr"></div>
   <button class="btn" id="authBtn">Sign in</button>
   <div class="swap" id="swap"></div>
+  <div class="swap" id="fgWrap"><a id="forgot">Forgot password?</a></div>
 </section>
 
 <div id="app" class="hide">
@@ -138,6 +143,7 @@ dialog h2{margin:0 0 14px;font-size:19px}
   <div class="err" id="dlgErr"></div>
   <div class="acts">
     <button class="btn danger sp hide" id="del">Delete lead</button>
+    <button class="btn ghost" id="pdf" type="button">Quotation PDF</button>
     <button class="btn ghost" id="wa" type="button">Share on WhatsApp</button>
     <button class="btn ghost" id="cancel">Cancel</button>
     <button class="btn" id="save">Save lead</button>
@@ -147,9 +153,20 @@ dialog h2{margin:0 0 14px;font-size:19px}
   <h2>Settings</h2>
   <label class="field"><span>Your name (shown on quotes you send)</span><input id="t_me" autocomplete="name"></label>
   <div class="acts" style="margin:-4px 0 14px"><button class="btn ghost" id="meSave" type="button">Save my name</button></div>
+  <label class="field"><span>Change your password (at least 8 characters)</span><input id="t_pw" type="password" autocomplete="new-password"></label>
+  <div class="acts" style="margin:-4px 0 14px"><button class="btn ghost" id="pwSave" type="button">Change password</button></div>
   <div id="ownerPart">
-  <label class="field"><span>Company name (shown on WhatsApp quotes)</span><input id="t_company"></label>
-  <div class="acts" style="margin:-4px 0 14px"><button class="btn ghost" id="companySave" type="button">Save name</button></div>
+  <label class="field"><span>Company name (shown on quotes)</span><input id="t_company"></label>
+  <label class="field"><span>Address (shown on quotation PDF)</span><textarea id="t_addr" rows="2"></textarea></label>
+  <div class="two">
+    <label class="field"><span>Phone</span><input id="t_cphone" type="tel"></label>
+    <label class="field"><span>GSTIN</span><input id="t_gstin"></label>
+  </div>
+  <div class="acts" style="margin:-4px 0 14px"><button class="btn ghost" id="companySave" type="button">Save company details</button></div>
+  <h3 style="margin:0 0 6px;font-size:15px">Statuses</h3>
+  <div id="stageList"></div>
+  <div class="srow"><input id="t_newstage" placeholder="New status name" aria-label="New status name"><select id="t_newkind" aria-label="Type"><option value="open">Open</option><option value="won">Won</option><option value="lost">Lost</option></select><button type="button" id="stageAdd" style="width:auto;padding:0 10px">Add</button></div>
+  <div style="color:var(--mute);font-size:13px;margin:4px 0 14px">Won and Lost statuses ask for the final price or the reason for loss.</div>
   <h3 style="margin:0 0 6px;font-size:15px">Roles and rights</h3>
   <div id="roleList" style="overflow-x:auto"></div>
   <div class="two" style="margin-top:8px">
@@ -174,8 +191,9 @@ const SUPABASE_URL = 'https://mbmrzyhcjivrbiaayiah.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_NS2LViVIr9dN1UJ_Qjralg_fPdxOnHA';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const S = { uid: '', can: {}, roles: [], me: '', dk: '', view: 'leads', items: [], repY: String(new Date().getFullYear()), repM: '', role: '', team: [], ws: null, wsName: '', stages: [], leads: [], filter: 'all', q: '', editId: null, mode: 'login' };
+const S = { co: {}, recovery: false, uid: '', can: {}, roles: [], me: '', dk: '', view: 'leads', items: [], repY: String(new Date().getFullYear()), repM: '', role: '', team: [], ws: null, wsName: '', stages: [], leads: [], filter: 'all', q: '', editId: null, mode: 'login' };
 const $ = id => document.getElementById(id);
+if (location.hash.includes('type=recovery')) S.recovery = true;
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ESC[c]);
 
@@ -199,10 +217,69 @@ function setMode(m) {
     ? 'Already have a workspace? <a id="swapLink">Sign in</a>'
     : 'New here? <a id="swapLink">Create a workspace</a>';
   $('swapLink').onclick = () => setMode(signup ? 'login' : 'signup');
+  $('fgWrap').classList.toggle('hide', signup);
+  ['passWrap', 'emailWrap'].forEach(i => $(i).classList.remove('hide'));
+  $('npWrap').classList.add('hide');
+  $('authErr').style.color = '';
   $('authErr').textContent = '';
 }
 
+function showForgot() {
+  setMode('login');
+  S.mode = 'forgot';
+  $('authSub').textContent = 'Enter your email and we will send a link to reset your password.';
+  $('passWrap').classList.add('hide');
+  $('fgWrap').classList.add('hide');
+  $('authBtn').textContent = 'Send reset link';
+  $('swap').innerHTML = '<a id="swapLink">Back to sign in</a>';
+  $('swapLink').onclick = () => setMode('login');
+}
+
+function showReset() {
+  S.recovery = true;
+  S.mode = 'reset';
+  $('app').classList.add('hide');
+  $('auth').classList.remove('hide');
+  $('authSub').textContent = 'Choose a new password.';
+  ['emailWrap', 'passWrap', 'bizWrap', 'fgWrap'].forEach(i => $(i).classList.add('hide'));
+  $('npWrap').classList.remove('hide');
+  $('authBtn').textContent = 'Save new password';
+  $('swap').innerHTML = '';
+  $('authErr').textContent = '';
+}
+
+async function sendReset() {
+  const email = $('email').value.trim();
+  if (!email) { $('authErr').textContent = 'Enter your email.'; return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  $('authErr').style.color = error ? '' : 'var(--accent)';
+  $('authErr').textContent = error ? error.message : 'If that email has an account, a reset link is on its way. Check your inbox and spam folder.';
+}
+
+async function saveNewPassword() {
+  const pw = $('np').value;
+  if (pw.length < 8) { $('authErr').textContent = 'Use at least 8 characters.'; return; }
+  const { error } = await sb.auth.updateUser({ password: pw });
+  if (error) { $('authErr').textContent = error.message; return; }
+  S.recovery = false;
+  history.replaceState(null, '', location.pathname);
+  $('np').value = '';
+  setMode('login');
+  toast('Password changed');
+  boot();
+}
+
+async function changePw() {
+  const pw = $('t_pw').value;
+  if (pw.length < 8) { $('teamErr').textContent = 'Use at least 8 characters.'; return; }
+  const { error } = await sb.auth.updateUser({ password: pw });
+  $('teamErr').textContent = error ? error.message : '';
+  if (!error) { $('t_pw').value = ''; toast('Password changed'); }
+}
+
 async function submitAuth() {
+  if (S.mode === 'forgot') return sendReset();
+  if (S.mode === 'reset') return saveNewPassword();
   const email = $('email').value.trim(), password = $('pass').value, biz = $('biz').value.trim();
   $('authErr').textContent = '';
   if (!email || !password) { $('authErr').textContent = 'Enter your email and password.'; return; }
@@ -220,15 +297,16 @@ async function submitAuth() {
 
 /* ---------- Data ---------- */
 async function loadWorkspace(user) {
-  let { data: m } = await sb.from('ld_members').select('workspace_id, role, ld_workspaces(name)').limit(1);
+  let { data: m } = await sb.from('ld_members').select('workspace_id, role, ld_workspaces(name, address, phone, gstin)').limit(1);
   if (!m || !m.length) {
     const name = (user.user_metadata && user.user_metadata.business) || 'My business';
     const { error } = await sb.rpc('ld_create_workspace', { wname: name });
     if (error) { toast(error.message); return false; }
-    ({ data: m } = await sb.from('ld_members').select('workspace_id, role, ld_workspaces(name)').limit(1));
+    ({ data: m } = await sb.from('ld_members').select('workspace_id, role, ld_workspaces(name, address, phone, gstin)').limit(1));
   }
   S.ws = m[0].workspace_id;
   S.role = m[0].role;
+  S.co = m[0].ld_workspaces || {};
   S.me = (user.user_metadata && user.user_metadata.full_name) || '';
   S.uid = user.id;
   S.wsName = m[0].ld_workspaces ? m[0].ld_workspaces.name : '';
@@ -410,7 +488,7 @@ function fitTeamDlg() {
   $('ownerPart').classList.toggle('hide', !mg);
   $('teamAdd').classList.toggle('hide', !mg);
   $('addPart').classList.toggle('hide', !mg);
-  if (mg) renderRoles();
+  if (mg) { renderRoles(); renderStages(); }
   $('t_role').innerHTML = S.roles.map(r => '<option value="' + esc(r.role) + '">' + esc(ROLE[r.role] || r.role) + '</option>').join('');
   $('t_role').value = 'agent';
 }
@@ -472,6 +550,63 @@ async function deleteRole(role) {
   if (!error) toast('Role deleted');
 }
 
+function renderStages() {
+  const kinds = ['open', 'won', 'lost'];
+  $('stageList').innerHTML = S.stages.map((s, i) => '<div class="srow"><input data-sn="' + s.id + '" value="' + esc(s.name) + '" aria-label="Status name"><select data-sk="' + s.id + '" aria-label="Type">' +
+    kinds.map(k => '<option value="' + k + '"' + (k === s.kind ? ' selected' : '') + '>' + k[0].toUpperCase() + k.slice(1) + '</option>').join('') + '</select>' +
+    '<button type="button" data-su="' + s.id + '"' + (i ? '' : ' disabled') + ' aria-label="Move up">&uarr;</button>' +
+    '<button type="button" data-sd="' + s.id + '"' + (i < S.stages.length - 1 ? '' : ' disabled') + ' aria-label="Move down">&darr;</button>' +
+    '<button type="button" data-sx="' + s.id + '" aria-label="Delete status">&times;</button></div>').join('');
+  const q = (a, f) => $('stageList').querySelectorAll('[' + a + ']').forEach(f);
+  q('data-sn', x => x.onchange = () => stageUpdate(x.dataset.sn, { name: x.value.trim() }));
+  q('data-sk', x => x.onchange = () => stageUpdate(x.dataset.sk, { kind: x.value }));
+  q('data-su', b => b.onclick = () => stageMove(b.dataset.su, -1));
+  q('data-sd', b => b.onclick = () => stageMove(b.dataset.sd, 1));
+  q('data-sx', b => b.onclick = () => stageDelete(b.dataset.sx));
+}
+
+async function stageDone(error, msg) {
+  $('teamErr').textContent = error ? error.message : '';
+  await loadData();
+  if (S.filter !== 'all' && !S.stages.some(s => s.id === S.filter)) S.filter = 'all';
+  render();
+  renderStages();
+  if (!error && msg) toast(msg);
+}
+
+async function stageUpdate(id, patch) {
+  if (patch.name === '') { $('teamErr').textContent = 'A status needs a name.'; renderStages(); return; }
+  const { error } = await sb.from('ld_stages').update(patch).eq('id', id);
+  await stageDone(error, 'Status updated');
+}
+
+async function stageMove(id, dir) {
+  const i = S.stages.findIndex(s => s.id === id), j = i + dir;
+  if (j < 0 || j >= S.stages.length) return;
+  const a = S.stages[i], b = S.stages[j];
+  const r1 = await sb.from('ld_stages').update({ position: b.position }).eq('id', a.id);
+  const r2 = await sb.from('ld_stages').update({ position: a.position }).eq('id', b.id);
+  await stageDone(r1.error || r2.error, '');
+}
+
+async function stageDelete(id) {
+  const s = S.stages.find(x => x.id === id);
+  if (S.leads.some(l => l.stage_id === id)) { $('teamErr').textContent = 'Move the leads in ' + s.name + ' to another status first.'; return; }
+  if (S.stages.length < 2) { $('teamErr').textContent = 'Keep at least one status.'; return; }
+  if (!confirm('Delete the status ' + s.name + '?')) return;
+  const { error } = await sb.from('ld_stages').delete().eq('id', id);
+  await stageDone(error, 'Status deleted');
+}
+
+async function stageAdd() {
+  const name = $('t_newstage').value.trim();
+  if (!name) { $('teamErr').textContent = 'Enter a status name.'; return; }
+  const pos = S.stages.reduce((m, s) => Math.max(m, s.position), 0) + 1;
+  const { error } = await sb.from('ld_stages').insert({ workspace_id: S.ws, name: name, kind: $('t_newkind').value, position: pos });
+  if (!error) $('t_newstage').value = '';
+  await stageDone(error, 'Status added');
+}
+
 async function setRole(uid, role) {
   const { error } = await sb.rpc('ld_set_role', { wid: S.ws, uid: uid, newrole: role });
   $('teamErr').textContent = error ? error.message : '';
@@ -502,12 +637,14 @@ async function saveMe() {
 async function saveCompany() {
   const name = $('t_company').value.trim();
   if (!name) { $('teamErr').textContent = 'Enter a company name.'; return; }
-  const { error } = await sb.rpc('ld_rename_workspace', { wid: S.ws, wname: name });
+  const v = { wid: S.ws, wname: name, p_address: $('t_addr').value, p_phone: $('t_cphone').value, p_gstin: $('t_gstin').value };
+  const { error } = await sb.rpc('ld_save_company', v);
   if (error) { $('teamErr').textContent = error.message; return; }
   S.wsName = name;
+  S.co = { name: name, address: v.p_address.trim(), phone: v.p_phone.trim(), gstin: v.p_gstin.trim().toUpperCase() };
   $('teamErr').textContent = '';
   $('wsName').textContent = name;
-  toast('Company name saved');
+  toast('Company details saved');
 }
 
 async function addMember() {
@@ -586,6 +723,83 @@ function shareWhatsApp() {
   const tl = [['Payment terms', 'f_pay_terms'], ['Delivery time', 'f_delivery'], ['Warranty', 'f_warranty'], ['Validity', 'f_validity'], ['Additional remarks', 'f_remarks']]
     .map(t => [t[0], $(t[1]).value.trim()]).filter(t => t[1]);
   window.open('https://wa.me/' + ph + '?text=' + encodeURIComponent(waMessage($('f_name').value.trim() || 'there', items, tl)), '_blank');
+}
+
+const money = v => Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+async function makeQuotePdf() {
+  const items = readItems().filter(i => i.price_quoted);
+  if (!S.editId) { $('dlgErr').textContent = 'Save the lead first, then create the quotation.'; return; }
+  if (!items.length) { $('dlgErr').textContent = 'Add at least one item with a quoted price.'; return; }
+  if (!window.jspdf) { $('dlgErr').textContent = 'The PDF library did not load. Check your connection.'; return; }
+  const { data: qno, error } = await sb.rpc('ld_next_quote_no', { wid: S.ws, lid: S.editId });
+  if (error) { $('dlgErr').textContent = error.message; return; }
+  $('dlgErr').textContent = '';
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+  const W = 210, M = 14;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(16);
+  doc.text(S.wsName, M, 18);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  let y = 24;
+  doc.splitTextToSize(S.co.address || '', 100).forEach(t => { if (t) { doc.text(t, M, y); y += 4.5; } });
+  const meta = [S.co.phone ? 'Phone: ' + S.co.phone : '', S.co.gstin ? 'GSTIN: ' + S.co.gstin : ''].filter(Boolean).join('    ');
+  if (meta) { doc.text(meta, M, y); y += 4.5; }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.text('QUOTATION', W - M, 18, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.text('Quote no: ' + qno, W - M, 24, { align: 'right' });
+  doc.text('Date: ' + new Date().toLocaleDateString('en-GB'), W - M, 29, { align: 'right' });
+  y = Math.max(y, 34) + 4;
+  const to = [$('f_name').value.trim(), $('f_phone').value.trim(), $('f_email').value.trim()].filter(Boolean);
+  doc.setFont('helvetica', 'bold');
+  doc.text('To:', M, y);
+  doc.setFont('helvetica', 'normal');
+  to.forEach((t, i) => doc.text(t, M + 8, y + i * 4.5));
+  y += Math.max(to.length, 1) * 4.5 + 4;
+  const rows = items.map((i, n) => {
+    const q = Number(i.quantity) || 1, r = Number(i.price_quoted), g = Number(i.gst_rate) || 0, a = q * r, gv = a * g / 100;
+    return [n + 1, [i.item, i.part_no].filter(Boolean).join(' - ') || 'Item', q, money(r), money(a), g + '%', money(gv), money(a + gv)];
+  });
+  const right = { halign: 'right' };
+  doc.autoTable({
+    startY: y, head: [['#', 'Item / Part no', 'Qty', 'Rate', 'Amount', 'GST', 'GST amt', 'Total']], body: rows,
+    styles: { fontSize: 8.5 }, headStyles: { fillColor: [19, 36, 45] }, margin: { left: M, right: M },
+    columnStyles: { 0: { cellWidth: 8 }, 2: right, 3: right, 4: right, 5: right, 6: right, 7: right }
+  });
+  y = doc.lastAutoTable.finalY + 6;
+  const sub = sum(items, 'price_quoted'), gst = gstAmt(items);
+  [['Subtotal', sub], ['GST', gst], ['Grand total', sub + gst]].forEach((r, i) => {
+    doc.setFont('helvetica', i === 2 ? 'bold' : 'normal');
+    doc.text(r[0], W - M - 50, y);
+    doc.text('Rs ' + money(r[1]), W - M, y, { align: 'right' });
+    y += 5;
+  });
+  const terms = [['Payment terms', 'f_pay_terms'], ['Delivery time', 'f_delivery'], ['Warranty', 'f_warranty'], ['Validity', 'f_validity'], ['Additional remarks', 'f_remarks']]
+    .map(t => [t[0], $(t[1]).value.trim()]).filter(t => t[1]);
+  if (terms.length) {
+    y += 4;
+    if (y > 265) { doc.addPage(); y = 20; }
+    doc.setFont('helvetica', 'bold');
+    doc.text('Terms', M, y);
+    y += 5;
+    doc.setFont('helvetica', 'normal');
+    terms.forEach(t => doc.splitTextToSize(t[0] + ': ' + t[1], W - 2 * M).forEach(l => {
+      if (y > 280) { doc.addPage(); y = 20; }
+      doc.text(l, M, y);
+      y += 4.5;
+    }));
+  }
+  if (S.me) { y += 6; if (y > 285) { doc.addPage(); y = 20; } doc.text('Prepared by: ' + S.me, M, y); }
+  const fname = 'Quotation_' + qno + '_' + ($('f_name').value.trim().replace(/[^A-Za-z0-9]+/g, '_') || 'customer') + '.pdf';
+  const file = new File([doc.output('blob')], fname, { type: 'application/pdf' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Quotation ' + qno }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  doc.save(fname);
 }
 
 function renderView() {
@@ -752,6 +966,7 @@ function exportXlsx() {
 
 /* ---------- Boot ---------- */
 async function boot() {
+  if (S.recovery) { showReset(); return; }
   const { data } = await sb.auth.getSession();
   if (!data.session) {
     $('app').classList.add('hide');
@@ -774,12 +989,17 @@ $('cancel').onclick = () => $('dlg').close();
 $('save').onclick = saveLead;
 $('del').onclick = deleteLead;
 $('q').oninput = e => { S.q = e.target.value; renderList(); };
-$('teamBtn').onclick = () => { $('t_company').value = S.wsName; $('t_me').value = S.me; fitTeamDlg(); renderTeam(); $('teamErr').textContent = ''; $('teamDlg').showModal(); };
+$('teamBtn').onclick = () => { $('t_company').value = S.wsName; $('t_addr').value = S.co.address || ''; $('t_cphone').value = S.co.phone || ''; $('t_gstin').value = S.co.gstin || ''; $('t_me').value = S.me; fitTeamDlg(); renderTeam(); $('teamErr').textContent = ''; $('teamDlg').showModal(); };
 $('teamClose').onclick = () => $('teamDlg').close();
 $('teamAdd').onclick = addMember;
 $('companySave').onclick = saveCompany;
 $('meSave').onclick = saveMe;
 $('roleAdd').onclick = addRole;
+$('stageAdd').onclick = stageAdd;
+$('pwSave').onclick = changePw;
+$('pdf').onclick = makeQuotePdf;
+$('forgot').onclick = showForgot;
+sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') showReset(); });
 $('f_stage').onchange = syncOutcome;
 $('addItem').onclick = () => { addItemRow({}); updTot(); };
 $('itemRows').oninput = updTot;
