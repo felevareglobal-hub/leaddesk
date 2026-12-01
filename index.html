@@ -780,7 +780,7 @@ async function makeQuotePdf(mode) {
     y += 5;
   });
   const terms = [['Payment terms', 'f_pay_terms'], ['Delivery time', 'f_delivery'], ['Warranty', 'f_warranty'], ['Validity', 'f_validity'], ['Additional remarks', 'f_remarks']]
-    .map(t => [t[0], $(t[1]).value.trim()]).filter(t => t[1]);
+    .map(t => [t[0], $(t[1]).value.trim()]).filter((t, i) => t[1] || i < 4).map(t => [t[0], t[1] || '-']);
   if (terms.length) {
     y += 4;
     if (y > 265) { doc.addPage(); y = 20; }
