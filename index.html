@@ -163,6 +163,15 @@ dialog h2{margin:0 0 14px;font-size:19px}
     <label class="field"><span>Phone</span><input id="t_cphone" type="tel"></label>
     <label class="field"><span>GSTIN</span><input id="t_gstin"></label>
   </div>
+  <div style="font-weight:600;margin:4px 0 6px">Bank details (shown on every quotation)</div>
+  <div class="two">
+    <label class="field"><span>Account holder name</span><input id="t_bk_holder"></label>
+    <label class="field"><span>Bank name</span><input id="t_bk_bank"></label>
+    <label class="field"><span>Account number</span><input id="t_bk_acc" inputmode="numeric"></label>
+    <label class="field"><span>IFSC code</span><input id="t_bk_ifsc"></label>
+    <label class="field"><span>Branch</span><input id="t_bk_branch"></label>
+    <label class="field"><span>UPI ID (optional)</span><input id="t_bk_upi"></label>
+  </div>
   <div class="acts" style="margin:-4px 0 14px"><button class="btn ghost" id="companySave" type="button">Save company details</button></div>
   <h3 style="margin:0 0 6px;font-size:15px">Statuses</h3>
   <div id="stageList"></div>
@@ -298,12 +307,12 @@ async function submitAuth() {
 
 /* ---------- Data ---------- */
 async function loadWorkspace(user) {
-  let { data: m } = await sb.from('ld_members').select('workspace_id, role, ld_workspaces(name, address, phone, gstin)').limit(1);
+  let { data: m } = await sb.from('ld_members').select('workspace_id, role, ld_workspaces(name, address, phone, gstin, bank)').limit(1);
   if (!m || !m.length) {
     const name = (user.user_metadata && user.user_metadata.business) || 'My business';
     const { error } = await sb.rpc('ld_create_workspace', { wname: name });
     if (error) { toast(error.message); return false; }
-    ({ data: m } = await sb.from('ld_members').select('workspace_id, role, ld_workspaces(name, address, phone, gstin)').limit(1));
+    ({ data: m } = await sb.from('ld_members').select('workspace_id, role, ld_workspaces(name, address, phone, gstin, bank)').limit(1));
   }
   S.ws = m[0].workspace_id;
   S.role = m[0].role;
@@ -635,14 +644,29 @@ async function saveMe() {
   toast('Name saved');
 }
 
+function fillBank() {
+  const b = S.co.bank || {};
+  $('t_bk_holder').value = b.holder || '';
+  $('t_bk_bank').value = b.bank || '';
+  $('t_bk_acc').value = b.account || '';
+  $('t_bk_ifsc').value = b.ifsc || '';
+  $('t_bk_branch').value = b.branch || '';
+  $('t_bk_upi').value = b.upi || '';
+}
+
 async function saveCompany() {
   const name = $('t_company').value.trim();
   if (!name) { $('teamErr').textContent = 'Enter a company name.'; return; }
   const v = { wid: S.ws, wname: name, p_address: $('t_addr').value, p_phone: $('t_cphone').value, p_gstin: $('t_gstin').value };
-  const { error } = await sb.rpc('ld_save_company', v);
-  if (error) { $('teamErr').textContent = error.message; return; }
+  const bank = {
+    holder: $('t_bk_holder').value.trim(), bank: $('t_bk_bank').value.trim(), account: $('t_bk_acc').value.trim(),
+    ifsc: $('t_bk_ifsc').value.trim().toUpperCase(), branch: $('t_bk_branch').value.trim(), upi: $('t_bk_upi').value.trim()
+  };
+  const r1 = await sb.rpc('ld_save_company', v);
+  const r2 = r1.error ? r1 : await sb.rpc('ld_save_bank', { wid: S.ws, p_bank: bank });
+  if (r2.error) { $('teamErr').textContent = r2.error.message; return; }
   S.wsName = name;
-  S.co = { name: name, address: v.p_address.trim(), phone: v.p_phone.trim(), gstin: v.p_gstin.trim().toUpperCase() };
+  S.co = { name: name, address: v.p_address.trim(), phone: v.p_phone.trim(), gstin: v.p_gstin.trim().toUpperCase(), bank: bank };
   $('teamErr').textContent = '';
   $('wsName').textContent = name;
   toast('Company details saved');
@@ -706,12 +730,18 @@ function readItems() {
   })).filter(x => x.item || x.part_no || x.quantity || x.price_quoted || x.target_price);
 }
 
+const bankText = () => {
+  const b = S.co.bank || {};
+  const l = [['Account holder', b.holder], ['Bank', b.bank], ['Account no', b.account], ['IFSC', b.ifsc], ['Branch', b.branch], ['UPI', b.upi]].filter(x => x[1]);
+  return l.length ? '\n\nBank details:\n' + l.map(x => x[0] + ': ' + x[1]).join('\n') : '';
+};
+
 function waMessage(name, items, terms) {
   const lines = items.map((i, n) => {
     const q = Number(i.quantity) || 1, pr = Number(i.price_quoted);
     return (n + 1) + '. ' + ([i.item, i.part_no].filter(Boolean).join(' - ') || 'Item') + ': ' + q + ' x ' + num(pr) + ' = ' + num(q * pr) + (Number(i.gst_rate) ? ' (+' + Number(i.gst_rate) + '% GST)' : '');
   });
-  return 'Hello ' + name + ',\n\nThank you for your enquiry. Here is our quotation from ' + S.wsName + ':\n\n' + lines.join('\n') + '\n\nSubtotal: ' + num(sum(items, 'price_quoted')) + '\nGST: ' + num(gstAmt(items)) + '\nTotal (incl. GST): ' + num(sum(items, 'price_quoted') + gstAmt(items)) + (terms && terms.length ? '\n\nTerms:\n' + terms.map(t => t[0] + ': ' + t[1]).join('\n') : '') + '\n\nRegards,\n' + (S.me ? S.me + '\n' : '') + S.wsName;
+  return 'Hello ' + name + ',\n\nThank you for your enquiry. Here is our quotation from ' + S.wsName + ':\n\n' + lines.join('\n') + '\n\nSubtotal: ' + num(sum(items, 'price_quoted')) + '\nGST: ' + num(gstAmt(items)) + '\nTotal (incl. GST): ' + num(sum(items, 'price_quoted') + gstAmt(items)) + (terms && terms.length ? '\n\nTerms:\n' + terms.map(t => t[0] + ': ' + t[1]).join('\n') : '') + bankText() + '\n\nRegards,\n' + (S.me ? S.me + '\n' : '') + S.wsName;
 }
 
 function shareWhatsApp() {
@@ -793,6 +823,21 @@ async function makeQuotePdf(mode) {
       doc.text(l, M, y);
       y += 4.5;
     }));
+  }
+  const bk = S.co.bank || {};
+  const bl = [['Account holder', bk.holder], ['Bank', bk.bank], ['Account number', bk.account], ['IFSC', bk.ifsc], ['Branch', bk.branch], ['UPI', bk.upi]].filter(b => b[1]);
+  if (bl.length) {
+    y += 4;
+    if (y > 255) { doc.addPage(); y = 20; }
+    doc.setFont('helvetica', 'bold');
+    doc.text('Bank details', M, y);
+    y += 5;
+    doc.setFont('helvetica', 'normal');
+    bl.forEach(b => {
+      if (y > 285) { doc.addPage(); y = 20; }
+      doc.text(b[0] + ': ' + b[1], M, y);
+      y += 4.5;
+    });
   }
   if (S.me) { y += 6; if (y > 285) { doc.addPage(); y = 20; } doc.text('Prepared by: ' + S.me, M, y); }
   const fname = 'Quotation_' + qno + '_' + ($('f_name').value.trim().replace(/[^A-Za-z0-9]+/g, '_') || 'customer') + '.pdf';
@@ -995,7 +1040,7 @@ $('cancel').onclick = () => $('dlg').close();
 $('save').onclick = saveLead;
 $('del').onclick = deleteLead;
 $('q').oninput = e => { S.q = e.target.value; renderList(); };
-$('teamBtn').onclick = () => { $('t_company').value = S.wsName; $('t_addr').value = S.co.address || ''; $('t_cphone').value = S.co.phone || ''; $('t_gstin').value = S.co.gstin || ''; $('t_me').value = S.me; fitTeamDlg(); renderTeam(); $('teamErr').textContent = ''; $('teamDlg').showModal(); };
+$('teamBtn').onclick = () => { $('t_company').value = S.wsName; $('t_addr').value = S.co.address || ''; $('t_cphone').value = S.co.phone || ''; $('t_gstin').value = S.co.gstin || ''; fillBank(); $('t_me').value = S.me; fitTeamDlg(); renderTeam(); $('teamErr').textContent = ''; $('teamDlg').showModal(); };
 $('teamClose').onclick = () => $('teamDlg').close();
 $('teamAdd').onclick = addMember;
 $('companySave').onclick = saveCompany;
