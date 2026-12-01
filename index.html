@@ -28,7 +28,7 @@ button{cursor:pointer}
 .swap{margin-top:14px;text-align:center;color:var(--mute);font-size:14px}
 .swap a{color:var(--accent);cursor:pointer;font-weight:600}
 .err{color:var(--lost);font-size:14px;min-height:20px;margin-bottom:8px}
-header{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;background:var(--ink);color:#fff}
+header{flex-wrap:wrap;gap:8px;display:flex;align-items:center;justify-content:space-between;padding:14px 24px;background:var(--ink);color:#fff}
 header b{font-size:18px}
 header span{opacity:.7;margin-left:10px;font-size:14px}
 header button{background:transparent;border:1px solid #ffffff55;color:#fff;border-radius:var(--r);padding:6px 12px}
@@ -95,7 +95,7 @@ dialog h2{margin:0 0 14px;font-size:19px}
 </section>
 
 <div id="app" class="hide">
-  <header><div><b>Lynco</b><span id="wsName"></span></div><div><button id="teamBtn" class="hide">Settings</button> <button id="logout">Sign out</button></div></header>
+  <header><div><b>Lynco</b><span id="wsName"></span></div><div><span id="whoAmI" style="margin-right:12px;opacity:.9;font-size:14px"></span><button id="teamBtn" class="hide">Settings</button> <button id="logout">Sign out</button></div></header>
   <main>
     <nav class="tabs" id="tabs"><button data-v="leads">Leads</button><button data-v="dash">Dashboard</button><button data-v="rep">Reports</button></nav>
     <div id="vDash" class="hide"></div><div id="vRep" class="hide"></div>
@@ -320,6 +320,7 @@ async function loadWorkspace(user) {
   S.co = m[0].ld_workspaces || {};
   S.me = (user.user_metadata && user.user_metadata.full_name) || '';
   S.uid = user.id;
+  S.email = user.email || '';
   S.wsName = m[0].ld_workspaces ? m[0].ld_workspaces.name : '';
   return true;
 }
@@ -390,6 +391,7 @@ function renderList() {
 
 function render() {
   $('wsName').textContent = S.wsName;
+  renderWho();
   $('teamBtn').classList.remove('hide');
   $('add').classList.toggle('hide', !S.can.add_leads);
   renderPipe();
@@ -637,12 +639,17 @@ async function removeMember(uid) {
   if (!error) toast('Person removed');
 }
 
+function renderWho() {
+  $('whoAmI').textContent = (S.me || S.email || '') + (S.role ? ' \u00b7 ' + (ROLE[S.role] || S.role) : '');
+}
+
 async function saveMe() {
   const name = $('t_me').value.trim();
   const { error } = await sb.auth.updateUser({ data: { full_name: name } });
   if (error) { $('teamErr').textContent = error.message; return; }
   S.me = name;
   $('teamErr').textContent = '';
+  renderWho();
   toast('Name saved');
 }
 
