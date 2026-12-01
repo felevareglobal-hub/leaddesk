@@ -143,7 +143,8 @@ dialog h2{margin:0 0 14px;font-size:19px}
   <div class="err" id="dlgErr"></div>
   <div class="acts">
     <button class="btn danger sp hide" id="del">Delete lead</button>
-    <button class="btn ghost" id="pdf" type="button">Quotation PDF</button>
+    <button class="btn ghost" id="pdf" type="button">Download PDF</button>
+    <button class="btn ghost" id="pdfShare" type="button">Share PDF</button>
     <button class="btn ghost" id="wa" type="button">Share on WhatsApp</button>
     <button class="btn ghost" id="cancel">Cancel</button>
     <button class="btn" id="save">Save lead</button>
@@ -727,7 +728,7 @@ function shareWhatsApp() {
 
 const money = v => Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-async function makeQuotePdf() {
+async function makeQuotePdf(mode) {
   const items = readItems().filter(i => i.price_quoted);
   if (!S.editId) { $('dlgErr').textContent = 'Save the lead first, then create the quotation.'; return; }
   if (!items.length) { $('dlgErr').textContent = 'Add at least one item with a quoted price.'; return; }
@@ -795,9 +796,14 @@ async function makeQuotePdf() {
   }
   if (S.me) { y += 6; if (y > 285) { doc.addPage(); y = 20; } doc.text('Prepared by: ' + S.me, M, y); }
   const fname = 'Quotation_' + qno + '_' + ($('f_name').value.trim().replace(/[^A-Za-z0-9]+/g, '_') || 'customer') + '.pdf';
-  const file = new File([doc.output('blob')], fname, { type: 'application/pdf' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: 'Quotation ' + qno }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  if (mode === 'share') {
+    const file = new File([doc.output('blob')], fname, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Quotation ' + qno }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    toast('Sharing is not available here, so the PDF was downloaded.');
+  } else {
+    toast('PDF saved to your downloads');
   }
   doc.save(fname);
 }
@@ -997,7 +1003,8 @@ $('meSave').onclick = saveMe;
 $('roleAdd').onclick = addRole;
 $('stageAdd').onclick = stageAdd;
 $('pwSave').onclick = changePw;
-$('pdf').onclick = makeQuotePdf;
+$('pdf').onclick = () => makeQuotePdf('save');
+$('pdfShare').onclick = () => makeQuotePdf('share');
 $('forgot').onclick = showForgot;
 sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') showReset(); });
 $('f_stage').onchange = syncOutcome;
