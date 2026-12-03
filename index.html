@@ -157,6 +157,7 @@ dialog h2{margin:0 0 14px;font-size:19px}
   <div class="acts" style="margin:-4px 0 14px"><button class="btn ghost" id="meSave" type="button">Save my name</button></div>
   <label class="field"><span>Change your password (at least 8 characters)</span><input id="t_pw" type="password" autocomplete="new-password"></label>
   <div class="acts" style="margin:-4px 0 14px"><button class="btn ghost" id="pwSave" type="button">Change password</button></div>
+  <div class="acts" style="margin:-4px 0 14px"><button class="btn ghost" id="outOthers" type="button">Sign out all other devices</button></div>
   <div id="ownerPart">
   <label class="field"><span>Company name (shown on quotes)</span><input id="t_company"></label>
   <label class="field"><span>Address (shown on quotation PDF)</span><textarea id="t_addr" rows="2"></textarea></label>
@@ -289,6 +290,13 @@ async function saveNewPassword() {
   setMode('login');
   toast('Password changed');
   boot();
+}
+
+async function signOutOthers() {
+  if (!confirm('Sign out every other device that is logged in with your account? This device stays signed in.')) return;
+  const { error } = await sb.auth.signOut({ scope: 'others' });
+  $('teamErr').textContent = error ? error.message : '';
+  if (!error) toast('Other devices signed out');
 }
 
 async function changePw() {
@@ -1080,6 +1088,7 @@ $('meSave').onclick = saveMe;
 $('roleAdd').onclick = addRole;
 $('stageAdd').onclick = stageAdd;
 $('pwSave').onclick = changePw;
+$('outOthers').onclick = signOutOthers;
 $('pdf').onclick = () => makeQuotePdf('save');
 $('pdfShare').onclick = () => makeQuotePdf('share');
 $('forgot').onclick = showForgot;
