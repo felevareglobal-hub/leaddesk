@@ -235,6 +235,17 @@ function setMode(m) {
   $('authErr').textContent = '';
 }
 
+function showNoAccess() {
+  S.mode = 'noaccess';
+  $('app').classList.add('hide');
+  $('auth').classList.remove('hide');
+  $('authSub').textContent = 'Your login is not part of any organisation yet. Ask the owner of your organisation to add your email in Settings, then sign in again.';
+  ['emailWrap', 'passWrap', 'bizWrap', 'fgWrap', 'npWrap'].forEach(i => $(i).classList.add('hide'));
+  $('authBtn').textContent = 'Sign out';
+  $('swap').innerHTML = '';
+  $('authErr').textContent = '';
+}
+
 function showForgot() {
   setMode('login');
   S.mode = 'forgot';
@@ -291,6 +302,7 @@ async function changePw() {
 async function submitAuth() {
   if (S.mode === 'forgot') return sendReset();
   if (S.mode === 'reset') return saveNewPassword();
+  if (S.mode === 'noaccess') { await sb.auth.signOut(); setMode('login'); boot(); return; }
   const email = $('email').value.trim(), password = $('pass').value, biz = $('biz').value.trim();
   $('authErr').textContent = '';
   if (!email || !password) { $('authErr').textContent = 'Enter your email and password.'; return; }
@@ -310,7 +322,8 @@ async function submitAuth() {
 async function loadWorkspace(user) {
   let { data: m } = await sb.from('ld_members').select('workspace_id, role, ld_workspaces(name, address, phone, gstin, bank)').limit(1);
   if (!m || !m.length) {
-    const name = (user.user_metadata && user.user_metadata.business) || 'My business';
+    const name = user.user_metadata && user.user_metadata.business;
+    if (!name) { showNoAccess(); return false; }
     const { error } = await sb.rpc('ld_create_workspace', { wname: name });
     if (error) { toast(error.message); return false; }
     ({ data: m } = await sb.from('ld_members').select('workspace_id, role, ld_workspaces(name, address, phone, gstin, bank)').limit(1));
