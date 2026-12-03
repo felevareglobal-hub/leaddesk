@@ -97,8 +97,8 @@ dialog h2{margin:0 0 14px;font-size:19px}
 <div id="app" class="hide">
   <header><div><b>Lynco</b><span id="wsName"></span></div><div><span id="whoAmI" style="margin-right:12px;opacity:.9;font-size:14px"></span><button id="teamBtn" class="hide">Settings</button> <button id="logout">Sign out</button></div></header>
   <main>
-    <nav class="tabs" id="tabs"><button data-v="leads">Leads</button><button data-v="dash">Dashboard</button><button data-v="rep">Reports</button></nav>
-    <div id="vDash" class="hide"></div><div id="vRep" class="hide"></div>
+    <nav class="tabs" id="tabs"><button data-v="leads">Leads</button><button data-v="dash">Dashboard</button><button data-v="rep">Reports</button><button data-v="act" id="actTab" class="hide">Activity</button></nav>
+    <div id="vDash" class="hide"></div><div id="vRep" class="hide"></div><div id="vAct" class="hide"></div>
     <div id="vLeads">
     <div class="pipe" id="pipe"></div>
     <div class="bar">
@@ -141,6 +141,7 @@ dialog h2{margin:0 0 14px;font-size:19px}
   <label class="field"><span>Source</span><input id="f_source" list="srcs"></label>
   <datalist id="srcs"><option>Website</option><option>Referral</option><option>WhatsApp</option><option>Walk-in</option><option>Instagram</option><option>Phone call</option></datalist>
   <label class="field"><span>Notes (internal, not sent)</span><textarea id="f_notes" rows="3"></textarea></label>
+  <div id="histWrap" class="hide"><div style="font-weight:600;margin:4px 0 6px">History</div><div id="hist" style="max-height:180px;overflow:auto;font-size:13px;margin-bottom:12px"></div></div>
   <div class="err" id="dlgErr"></div>
   <div class="acts">
     <button class="btn danger sp hide" id="del">Delete lead</button>
@@ -203,7 +204,7 @@ const SUPABASE_URL = 'https://mbmrzyhcjivrbiaayiah.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_NS2LViVIr9dN1UJ_Qjralg_fPdxOnHA';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const S = { co: {}, recovery: false, uid: '', can: {}, roles: [], me: '', dk: '', view: 'leads', items: [], repY: String(new Date().getFullYear()), repM: '', role: '', team: [], ws: null, wsName: '', stages: [], leads: [], filter: 'all', q: '', editId: null, mode: 'login' };
+const S = { act: [], actLoaded: false, af: { user: '', ent: '', from: '', to: '' }, co: {}, recovery: false, uid: '', can: {}, roles: [], me: '', dk: '', view: 'leads', items: [], repY: String(new Date().getFullYear()), repM: '', role: '', team: [], ws: null, wsName: '', stages: [], leads: [], filter: 'all', q: '', editId: null, mode: 'login' };
 const $ = id => document.getElementById(id);
 if (location.hash.includes('type=recovery')) S.recovery = true;
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -359,8 +360,9 @@ async function loadData() {
   S.leads = ld.data;
   S.team = tm.data || [];
   S.items = it.data || [];
+  S.actLoaded = false;
   S.roles = rl.data && rl.data.length ? rl.data : [{ role: 'agent' }, { role: 'owner' }];
-  S.can = S.roles.find(r => r.role === S.role) || (S.role === 'owner' ? { manage_team: true, add_leads: true, edit_leads: true, delete_leads: true } : { add_leads: true, edit_leads: true, delete_leads: true });
+  S.can = S.roles.find(r => r.role === S.role) || (S.role === 'owner' ? { manage_team: true, add_leads: true, edit_leads: true, delete_leads: true, view_activity: true } : { add_leads: true, edit_leads: true, delete_leads: true });
 }
 
 /* ---------- Render ---------- */
@@ -463,6 +465,7 @@ function openLead(id, presetStage) {
   $('save').classList.toggle('hide', l ? !S.can.edit_leads : !S.can.add_leads);
   $('dlgErr').textContent = '';
   $('dlg').showModal();
+  loadHist(id);
 }
 
 async function saveLead() {
@@ -492,12 +495,18 @@ async function saveLead() {
     if (!res.error) id = res.data.id;
   }
   if (res.error) { $('dlgErr').textContent = res.error.message; return; }
-  const items = readItems().map((x, i) => ({ ...x, lead_id: id, workspace_id: S.ws, position: i }));
-  const dl = await sb.from('ld_items').delete().eq('lead_id', id);
-  if (dl.error) { $('dlgErr').textContent = dl.error.message; return; }
-  if (items.length) {
-    const ins = await sb.from('ld_items').insert(items);
-    if (ins.error) { $('dlgErr').textContent = ins.error.message; return; }
+  const rows = readItems();
+  const keep = rows.filter(x => x.id).map(x => x.id);
+  const gone = itemsOf(id).filter(i => !keep.includes(i.id)).map(i => i.id);
+  if (gone.length) {
+    const dl = await sb.from('ld_items').delete().in('id', gone);
+    if (dl.error) { $('dlgErr').textContent = dl.error.message; return; }
+  }
+  for (const [i, x] of rows.entries()) {
+    const { id: iid, ...f } = x;
+    const body = { ...f, lead_id: id, workspace_id: S.ws, position: i };
+    const r = iid ? await sb.from('ld_items').update(body).eq('id', iid) : await sb.from('ld_items').insert(body);
+    if (r.error) { $('dlgErr').textContent = r.error.message; return; }
   }
   $('dlg').close();
   await loadData();
@@ -538,7 +547,7 @@ function renderTeam() {
   $('teamList').querySelectorAll('button[data-rm]').forEach(b => b.onclick = () => removeMember(b.dataset.rm));
 }
 
-const RIGHTS = [['manage_team', 'Manage team'], ['add_leads', 'Add leads'], ['edit_leads', 'Edit leads'], ['delete_leads', 'Delete leads']];
+const RIGHTS = [['manage_team', 'Manage team'], ['add_leads', 'Add leads'], ['edit_leads', 'Edit leads'], ['delete_leads', 'Delete leads'], ['view_activity', 'View activity']];
 
 function renderRoles() {
   $('roleList').innerHTML = '<table class="tbl"><thead><tr><th>Role</th>' + RIGHTS.map(g => '<th>' + g[1] + '</th>').join('') + '<th></th></tr></thead><tbody>' +
@@ -551,9 +560,9 @@ function renderRoles() {
 
 async function saveRights(role, right, val) {
   const r = S.roles.find(x => x.role === role) || {};
-  const v = { manage_team: !!r.manage_team, add_leads: !!r.add_leads, edit_leads: !!r.edit_leads, delete_leads: !!r.delete_leads };
+  const v = { manage_team: !!r.manage_team, add_leads: !!r.add_leads, edit_leads: !!r.edit_leads, delete_leads: !!r.delete_leads, view_activity: !!r.view_activity };
   v[right] = val;
-  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: role, p_manage: v.manage_team, p_add: v.add_leads, p_edit: v.edit_leads, p_delete: v.delete_leads });
+  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: role, p_manage: v.manage_team, p_add: v.add_leads, p_edit: v.edit_leads, p_delete: v.delete_leads, p_view: v.view_activity });
   $('teamErr').textContent = error ? error.message : '';
   await boot();
   fitTeamDlg();
@@ -565,7 +574,7 @@ async function addRole() {
   const name = $('t_newrole').value.trim();
   if (!name) { $('teamErr').textContent = 'Enter a role name.'; return; }
   if (S.roles.some(r => r.role.toLowerCase() === name.toLowerCase())) { $('teamErr').textContent = 'That role already exists.'; return; }
-  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: name, p_manage: false, p_add: false, p_edit: false, p_delete: false });
+  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: name, p_manage: false, p_add: false, p_edit: false, p_delete: false, p_view: false });
   $('teamErr').textContent = error ? error.message : '';
   if (error) return;
   $('t_newrole').value = '';
@@ -742,6 +751,7 @@ function addItemRow(it) {
   it = it || {};
   const d = document.createElement('div');
   d.className = 'irow';
+  d.dataset.id = it.id || '';
   d.innerHTML = '<input class="i_item" placeholder="Item" value="' + esc(it.item) + '">' +
     '<input class="i_part" placeholder="Part / Model No" value="' + esc(it.part_no) + '">' +
     '<input class="i_qty" type="number" min="0" step="any" placeholder="Qty" value="' + esc(it.quantity) + '">' +
@@ -761,6 +771,7 @@ function updTot() {
 
 function readItems() {
   return [...document.querySelectorAll('#itemRows .irow')].map(d => ({
+    id: d.dataset.id || null,
     item: d.querySelector('.i_item').value.trim() || null,
     part_no: d.querySelector('.i_part').value.trim() || null,
     quantity: d.querySelector('.i_qty').value || null,
@@ -793,6 +804,7 @@ function shareWhatsApp() {
   $('dlgErr').textContent = '';
   const tl = [['Payment terms', 'f_pay_terms'], ['Delivery time', 'f_delivery'], ['Warranty', 'f_warranty'], ['Validity', 'f_validity'], ['Additional remarks', 'f_remarks']]
     .map(t => [t[0], $(t[1]).value.trim()]).filter(t => t[1]);
+  if (S.editId) sb.rpc('ld_note', { wid: S.ws, lid: S.editId, txt: 'WhatsApp quotation opened' });
   window.open('https://wa.me/' + ph + '?text=' + encodeURIComponent(waMessage($('f_name').value.trim() || 'there', items, tl)), '_blank');
 }
 
@@ -806,6 +818,7 @@ async function makeQuotePdf(mode) {
   const { data: qno, error } = await sb.rpc('ld_next_quote_no', { wid: S.ws, lid: S.editId });
   if (error) { $('dlgErr').textContent = error.message; return; }
   $('dlgErr').textContent = '';
+  sb.rpc('ld_note', { wid: S.ws, lid: S.editId, txt: 'Quotation PDF ' + (mode === 'share' ? 'shared' : 'downloaded') + ' (' + qno + ')' });
   const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
   const W = 210, M = 14;
   doc.setFont('helvetica', 'bold');
@@ -893,7 +906,89 @@ async function makeQuotePdf(mode) {
   doc.save(fname);
 }
 
+const ENT_ONE = { lead: 'lead', item: 'item', team: 'team member', role: 'role', status: 'status', company: 'company details', quote: 'quotation' };
+const ENT_ALL = { lead: 'Leads', item: 'Items', team: 'Team', role: 'Roles and rights', status: 'Statuses', company: 'Company details', quote: 'Quotations' };
+const FLD = { name: 'Customer', phone: 'Phone', email: 'Email', address: 'Address', source: 'Source', stage_id: 'Status', assigned_to: 'Assigned to', notes: 'Notes',
+  follow_up_on: 'Follow-up', won_price: 'Won price', lost_reason: 'Lost reason', pay_terms: 'Payment terms', delivery: 'Delivery time', warranty: 'Warranty',
+  validity: 'Validity', remarks: 'Remarks', quote_no: 'Quote no', quote_date: 'Quote date', item: 'Item', part_no: 'Part no', quantity: 'Qty',
+  price_quoted: 'Price quoted', target_price: 'Target price', gst_rate: 'GST %', role: 'Role', manage_team: 'Manage team', add_leads: 'Add leads',
+  edit_leads: 'Edit leads', delete_leads: 'Delete leads', view_activity: 'View activity', kind: 'Type', gstin: 'GSTIN', bank: 'Bank details' };
+const fmtAt = iso => new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const actUser = a => (a.user_email || 'database').split('@')[0];
+
+function fv(k, v) {
+  if (v == null || v === '') return '(blank)';
+  if (k === 'stage_id') { const s = stageOf(v); return s ? s.name : '(removed status)'; }
+  if (k === 'assigned_to') return who(v);
+  if (typeof v === 'boolean') return v ? 'yes' : 'no';
+  return String(v);
+}
+
+function actText(a) {
+  const lab = a.label ? ' ' + a.label : '';
+  if (a.action === 'note') return a.label || '';
+  if (a.action === 'insert') return 'Added ' + (ENT_ONE[a.entity] || a.entity) + lab;
+  if (a.action === 'delete') return 'Deleted ' + (ENT_ONE[a.entity] || a.entity) + lab;
+  const ch = a.changes || {};
+  return 'Changed ' + (ENT_ONE[a.entity] || a.entity) + lab + ': ' + Object.keys(ch).map(k => (FLD[k] || k) + ' ' + fv(k, ch[k][0]) + ' \u2192 ' + fv(k, ch[k][1])).join('; ');
+}
+
+async function loadHist(id) {
+  const show = !!(id && S.can.view_activity);
+  $('histWrap').classList.toggle('hide', !show);
+  if (!show) return;
+  $('hist').textContent = 'Loading...';
+  const { data, error } = await sb.from('ld_activity').select('*').eq('lead_id', id).order('at', { ascending: false }).limit(50);
+  if (error) { $('hist').textContent = error.message; return; }
+  $('hist').innerHTML = data.length
+    ? data.map(a => '<div style="padding:4px 0;border-bottom:1px solid var(--line)"><span style="color:var(--mute)">' + esc(fmtAt(a.at)) + ' \u00b7 ' + esc(actUser(a)) + '</span><br>' + esc(actText(a)) + '</div>').join('')
+    : 'No history yet.';
+}
+
+function actRows() {
+  const f = S.af, day = a => new Date(a.at).toLocaleDateString('en-CA');
+  return S.act.filter(a => (!f.user || (a.user_email || 'database') === f.user) && (!f.ent || a.entity === f.ent) && (!f.from || day(a) >= f.from) && (!f.to || day(a) <= f.to));
+}
+
+const actLine = a => ({ 'When': fmtAt(a.at), 'Person': actUser(a), 'Type': ENT_ONE[a.entity] || a.entity, 'What': actText(a) });
+
+async function renderAct() {
+  if (!S.actLoaded) {
+    $('vAct').innerHTML = '<div class="empty">Loading activity...</div>';
+    const { data, error } = await sb.from('ld_activity').select('*').eq('workspace_id', S.ws).order('at', { ascending: false }).limit(1000);
+    if (error) { $('vAct').innerHTML = '<div class="empty">' + esc(error.message) + '</div>'; return; }
+    S.act = data;
+    S.actLoaded = true;
+  }
+  const rows = actRows();
+  const users = [...new Set(S.act.map(a => a.user_email || 'database'))];
+  const opt = (v, t, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(t) + '</option>';
+  $('vAct').innerHTML = '<div class="bar" style="flex-wrap:wrap">' +
+    '<select id="aU">' + opt('', 'Everyone', !S.af.user) + users.map(u => opt(u, u, S.af.user === u)).join('') + '</select>' +
+    '<select id="aE">' + opt('', 'All types', !S.af.ent) + Object.keys(ENT_ALL).map(k => opt(k, ENT_ALL[k], S.af.ent === k)).join('') + '</select>' +
+    '<input type="date" id="aF" value="' + esc(S.af.from) + '" aria-label="From date"><input type="date" id="aT" value="' + esc(S.af.to) + '" aria-label="To date">' +
+    '<button class="btn ghost" id="aR">Refresh</button><button class="btn" id="aX">Download Excel</button></div>' +
+    '<div class="card"><h3>' + rows.length + ' entries' + (rows.length > 300 ? ' (showing the latest 300)' : '') + '</h3><div style="overflow-x:auto">' + tbl(rows.slice(0, 300).map(actLine)) + '</div></div>';
+  $('aU').onchange = e => { S.af.user = e.target.value; renderAct(); };
+  $('aE').onchange = e => { S.af.ent = e.target.value; renderAct(); };
+  $('aF').onchange = e => { S.af.from = e.target.value; renderAct(); };
+  $('aT').onchange = e => { S.af.to = e.target.value; renderAct(); };
+  $('aR').onclick = () => { S.actLoaded = false; renderAct(); };
+  $('aX').onclick = exportAct;
+}
+
+function exportAct() {
+  if (typeof XLSX === 'undefined') { toast('Excel library did not load. Check your connection.'); return; }
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(actRows().map(a => ({ ...actLine(a), 'Email': a.user_email || '' }))), 'Activity');
+  XLSX.writeFile(wb, 'Lynco_activity_' + new Date().toLocaleDateString('en-CA') + '.xlsx');
+}
+
 function renderView() {
+  if (S.view === 'act' && !S.can.view_activity) S.view = 'leads';
+  $('actTab').classList.toggle('hide', !S.can.view_activity);
+  $('vAct').classList.toggle('hide', S.view !== 'act');
+  if (S.view === 'act') renderAct();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === S.view));
   $('vLeads').classList.toggle('hide', S.view !== 'leads');
   $('vDash').classList.toggle('hide', S.view !== 'dash');
