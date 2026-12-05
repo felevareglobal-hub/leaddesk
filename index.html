@@ -97,8 +97,8 @@ dialog h2{margin:0 0 14px;font-size:19px}
 <div id="app" class="hide">
   <header><div><b>Lynco</b><span id="wsName"></span></div><div><span id="whoAmI" style="margin-right:12px;opacity:.9;font-size:14px"></span><button id="teamBtn" class="hide">Settings</button> <button id="logout">Sign out</button></div></header>
   <main>
-    <nav class="tabs" id="tabs"><button data-v="leads">Leads</button><button data-v="fu" id="fuTab">Follow-ups</button><button data-v="dash">Dashboard</button><button data-v="rep">Reports</button><button data-v="act" id="actTab" class="hide">Activity</button></nav>
-    <div id="vFu" class="hide"></div><div id="vDash" class="hide"></div><div id="vRep" class="hide"></div><div id="vAct" class="hide"></div>
+    <nav class="tabs" id="tabs"><button data-v="leads">Leads</button><button data-v="fu" id="fuTab">Follow-ups</button><button data-v="dash">Dashboard</button><button data-v="rep">Reports</button><button data-v="cat" id="catTab">Catalogue</button><button data-v="act" id="actTab" class="hide">Activity</button></nav>
+    <div id="vFu" class="hide"></div><div id="vCat" class="hide"></div><div id="vDash" class="hide"></div><div id="vRep" class="hide"></div><div id="vAct" class="hide"></div>
     <div id="vLeads">
     <div class="pipe" id="pipe"></div>
     <div class="bar">
@@ -119,6 +119,7 @@ dialog h2{margin:0 0 14px;font-size:19px}
     <label class="field"><span>Email</span><input id="f_email" type="email"></label>
   </div>
   <label class="field"><span>Customer address (shown on quotation)</span><textarea id="f_address" rows="2"></textarea></label>
+  <label class="field"><span>Price list for this customer</span><select id="f_price_type"></select></label>
   <div style="font-weight:600;margin:4px 0 6px">Items</div>
   <div id="itemRows"></div>
   <button class="btn ghost" id="addItem" type="button" style="margin-bottom:12px">Add item</button>
@@ -198,6 +199,25 @@ dialog h2{margin:0 0 14px;font-size:19px}
   <div class="err" id="teamErr"></div>
   <div class="acts"><button class="btn ghost" id="teamClose">Close</button><button class="btn" id="teamAdd">Add to team</button></div>
 </dialog>
+<dialog id="catDlg">
+  <h2 id="catTitle">Add item</h2>
+  <label class="field"><span>Part / Model No</span><input id="c_part"></label>
+  <label class="field"><span>Item name</span><input id="c_name"></label>
+  <div class="two">
+    <label class="field"><span>Brand / category</span><input id="c_brand"></label>
+    <label class="field"><span>Unit</span><input id="c_unit" placeholder="Nos"></label>
+    <label class="field"><span>GST %</span><input id="c_gst" type="number" min="0" step="any"></label>
+  </div>
+  <div id="c_prices" class="two"></div>
+  <div class="err" id="catErr"></div>
+  <div class="acts"><button class="btn danger sp hide" id="catDel" type="button">Delete</button><button class="btn ghost" id="catCancel" type="button">Cancel</button><button class="btn" id="catSave" type="button">Save item</button></div>
+</dialog>
+<dialog id="impDlg">
+  <h2>Upload price list</h2>
+  <input type="file" id="impFile" accept=".xlsx,.xls,.csv" style="margin-bottom:12px">
+  <div id="impBody"></div>
+</dialog>
+<datalist id="catParts"></datalist><datalist id="catNames"></datalist>
 <div id="toast" class="hide"></div>
 
 <script>
@@ -205,7 +225,7 @@ const SUPABASE_URL = 'https://mbmrzyhcjivrbiaayiah.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_NS2LViVIr9dN1UJ_Qjralg_fPdxOnHA';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const S = { act: [], actLoaded: false, af: { user: '', ent: '', from: '', to: '' }, co: {}, recovery: false, uid: '', can: {}, roles: [], me: '', dk: '', view: 'leads', items: [], repY: String(new Date().getFullYear()), repM: '', role: '', team: [], ws: null, wsName: '', stages: [], leads: [], filter: 'all', q: '', editId: null, mode: 'login' };
+const S = { cat: [], catLoaded: false, catEdit: null, catQ: '', act: [], actLoaded: false, af: { user: '', ent: '', from: '', to: '' }, co: {}, recovery: false, uid: '', can: {}, roles: [], me: '', dk: '', view: 'leads', items: [], repY: String(new Date().getFullYear()), repM: '', role: '', team: [], ws: null, wsName: '', stages: [], leads: [], filter: 'all', q: '', editId: null, mode: 'login' };
 const $ = id => document.getElementById(id);
 if (location.hash.includes('type=recovery')) S.recovery = true;
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -330,17 +350,18 @@ async function submitAuth() {
 
 /* ---------- Data ---------- */
 async function loadWorkspace(user) {
-  let { data: m } = await sb.from('ld_members').select('workspace_id, role, ld_workspaces(name, address, phone, gstin, bank)').limit(1);
+  let { data: m } = await sb.from('ld_members').select('workspace_id, role, ld_workspaces(name, address, phone, gstin, bank, price_types)').limit(1);
   if (!m || !m.length) {
     const name = user.user_metadata && user.user_metadata.business;
     if (!name) { showNoAccess(); return false; }
     const { error } = await sb.rpc('ld_create_workspace', { wname: name });
     if (error) { toast(error.message); return false; }
-    ({ data: m } = await sb.from('ld_members').select('workspace_id, role, ld_workspaces(name, address, phone, gstin, bank)').limit(1));
+    ({ data: m } = await sb.from('ld_members').select('workspace_id, role, ld_workspaces(name, address, phone, gstin, bank, price_types)').limit(1));
   }
   S.ws = m[0].workspace_id;
   S.role = m[0].role;
   S.co = m[0].ld_workspaces || {};
+  if (!S.co.price_types || !S.co.price_types.length) S.co.price_types = ['Standard'];
   S.me = (user.user_metadata && user.user_metadata.full_name) || '';
   S.uid = user.id;
   S.email = user.email || '';
@@ -361,9 +382,10 @@ async function loadData() {
   S.leads = ld.data;
   S.team = tm.data || [];
   S.items = it.data || [];
+  if (!S.catLoaded) loadCat();
   S.actLoaded = false;
   S.roles = rl.data && rl.data.length ? rl.data : [{ role: 'agent' }, { role: 'owner' }];
-  S.can = S.roles.find(r => r.role === S.role) || (S.role === 'owner' ? { manage_team: true, add_leads: true, edit_leads: true, delete_leads: true, view_activity: true, view_all_leads: true } : { add_leads: true, edit_leads: true, delete_leads: true });
+  S.can = S.roles.find(r => r.role === S.role) || (S.role === 'owner' ? { manage_team: true, add_leads: true, edit_leads: true, delete_leads: true, view_activity: true, view_all_leads: true, manage_catalogue: true } : { add_leads: true, edit_leads: true, delete_leads: true });
 }
 
 /* ---------- Render ---------- */
@@ -461,6 +483,8 @@ function openLead(id, presetStage) {
   if (!l && S.leads[0]) ['pay_terms', 'delivery', 'warranty', 'validity'].forEach(k => { $('f_' + k).value = S.leads[0][k] || ''; });
   $('f_assign').value = l && l.assigned_to ? l.assigned_to : '';
   if (!l && !S.can.view_all_leads) $('f_assign').value = S.uid;
+  $('f_price_type').innerHTML = '<option value="">None (enter prices myself)</option>' + (S.co.price_types || []).map(t => '<option>' + esc(t) + '</option>').join('');
+  $('f_price_type').value = l && l.price_type ? l.price_type : '';
   if (presetStage) $('f_stage').value = presetStage;
   syncOutcome();
   $('del').classList.toggle('hide', !l || !S.can.delete_leads);
@@ -481,6 +505,7 @@ async function saveLead() {
     name, phone: $('f_phone').value.trim() || null, email: $('f_email').value.trim() || null,
     source: $('f_source').value.trim() || null, stage_id: $('f_stage').value, notes: $('f_notes').value.trim() || null,
     follow_up_on: $('f_follow_up_on').value || null,
+    price_type: $('f_price_type').value || null,
     contact_person: $('f_contact_person').value.trim() || null,
     address: $('f_address').value.trim() || null,
     assigned_to: $('f_assign').value || null,
@@ -550,7 +575,7 @@ function renderTeam() {
   $('teamList').querySelectorAll('button[data-rm]').forEach(b => b.onclick = () => removeMember(b.dataset.rm));
 }
 
-const RIGHTS = [['manage_team', 'Manage team'], ['add_leads', 'Add leads'], ['edit_leads', 'Edit leads'], ['delete_leads', 'Delete leads'], ['view_activity', 'View activity'], ['view_all_leads', 'See all leads']];
+const RIGHTS = [['manage_team', 'Manage team'], ['add_leads', 'Add leads'], ['edit_leads', 'Edit leads'], ['delete_leads', 'Delete leads'], ['view_activity', 'View activity'], ['view_all_leads', 'See all leads'], ['manage_catalogue', 'Manage catalogue']];
 
 function renderRoles() {
   $('roleList').innerHTML = '<table class="tbl"><thead><tr><th>Role</th>' + RIGHTS.map(g => '<th>' + g[1] + '</th>').join('') + '<th></th></tr></thead><tbody>' +
@@ -563,9 +588,9 @@ function renderRoles() {
 
 async function saveRights(role, right, val) {
   const r = S.roles.find(x => x.role === role) || {};
-  const v = { manage_team: !!r.manage_team, add_leads: !!r.add_leads, edit_leads: !!r.edit_leads, delete_leads: !!r.delete_leads, view_activity: !!r.view_activity, view_all_leads: !!r.view_all_leads };
+  const v = { manage_team: !!r.manage_team, add_leads: !!r.add_leads, edit_leads: !!r.edit_leads, delete_leads: !!r.delete_leads, view_activity: !!r.view_activity, view_all_leads: !!r.view_all_leads, manage_catalogue: !!r.manage_catalogue };
   v[right] = val;
-  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: role, p_manage: v.manage_team, p_add: v.add_leads, p_edit: v.edit_leads, p_delete: v.delete_leads, p_view: v.view_activity, p_all: v.view_all_leads });
+  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: role, p_manage: v.manage_team, p_add: v.add_leads, p_edit: v.edit_leads, p_delete: v.delete_leads, p_view: v.view_activity, p_all: v.view_all_leads, p_cat: v.manage_catalogue });
   $('teamErr').textContent = error ? error.message : '';
   await boot();
   fitTeamDlg();
@@ -577,7 +602,7 @@ async function addRole() {
   const name = $('t_newrole').value.trim();
   if (!name) { $('teamErr').textContent = 'Enter a role name.'; return; }
   if (S.roles.some(r => r.role.toLowerCase() === name.toLowerCase())) { $('teamErr').textContent = 'That role already exists.'; return; }
-  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: name, p_manage: false, p_add: false, p_edit: false, p_delete: false, p_view: false, p_all: false });
+  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: name, p_manage: false, p_add: false, p_edit: false, p_delete: false, p_view: false, p_all: false, p_cat: false });
   $('teamErr').textContent = error ? error.message : '';
   if (error) return;
   $('t_newrole').value = '';
@@ -708,7 +733,7 @@ async function saveCompany() {
   const r2 = r1.error ? r1 : await sb.rpc('ld_save_bank', { wid: S.ws, p_bank: bank });
   if (r2.error) { $('teamErr').textContent = r2.error.message; return; }
   S.wsName = name;
-  S.co = { name: name, address: v.p_address.trim(), phone: v.p_phone.trim(), gstin: v.p_gstin.trim().toUpperCase(), bank: bank };
+  S.co = { ...S.co, name: name, address: v.p_address.trim(), phone: v.p_phone.trim(), gstin: v.p_gstin.trim().toUpperCase(), bank: bank };
   $('teamErr').textContent = '';
   $('wsName').textContent = name;
   toast('Company details saved');
@@ -755,14 +780,16 @@ function addItemRow(it) {
   const d = document.createElement('div');
   d.className = 'irow';
   d.dataset.id = it.id || '';
-  d.innerHTML = '<input class="i_item" placeholder="Item" value="' + esc(it.item) + '">' +
-    '<input class="i_part" placeholder="Part / Model No" value="' + esc(it.part_no) + '">' +
+  d.innerHTML = '<input class="i_item" list="catNames" placeholder="Item" value="' + esc(it.item) + '">' +
+    '<input class="i_part" list="catParts" placeholder="Part / Model No" value="' + esc(it.part_no) + '">' +
     '<input class="i_qty" type="number" min="0" step="any" placeholder="Qty" value="' + esc(it.quantity) + '">' +
     '<input class="i_quoted" type="number" min="0" step="any" placeholder="Price quoted" value="' + esc(it.price_quoted) + '">' +
     '<input class="i_target" type="number" min="0" step="any" placeholder="Target price" value="' + esc(it.target_price) + '">' +
     '<input class="i_gst" type="number" min="0" step="any" placeholder="GST %" value="' + esc(it.gst_rate === undefined ? 18 : it.gst_rate) + '">' +
     '<button type="button" class="x" aria-label="Remove item">&times;</button>';
   d.querySelector('.x').onclick = () => { d.remove(); updTot(); };
+  d.querySelector('.i_part').onchange = () => catPick(d, 'part');
+  d.querySelector('.i_item').onchange = () => catPick(d, 'item');
   $('itemRows').appendChild(d);
 }
 
@@ -909,8 +936,248 @@ async function makeQuotePdf(mode) {
   doc.save(fname);
 }
 
-const ENT_ONE = { lead: 'lead', item: 'item', team: 'team member', role: 'role', status: 'status', company: 'company details', quote: 'quotation' };
-const ENT_ALL = { lead: 'Leads', item: 'Items', team: 'Team', role: 'Roles and rights', status: 'Statuses', company: 'Company details', quote: 'Quotations' };
+/* ---------- Catalogue ---------- */
+const toNum = v => {
+  if (typeof v === 'number') return v;
+  const n = parseFloat(String(v).replace(/[^0-9.\-]/g, ''));
+  return Number.isFinite(n) ? n : null;
+};
+let impRows = [];
+
+async function loadCat() {
+  S.catLoaded = true;
+  let all = [], from = 0;
+  for (;;) {
+    const { data, error } = await sb.from('ld_catalog').select('*').eq('workspace_id', S.ws).eq('active', true).order('name').range(from, from + 999);
+    if (error || !data) break;
+    all = all.concat(data);
+    if (data.length < 1000) break;
+    from += 1000;
+  }
+  S.cat = all;
+  fillCatLists();
+  if (S.view === 'cat') renderCatalogue();
+}
+
+function fillCatLists() {
+  $('catParts').innerHTML = S.cat.filter(c => c.part_no).map(c => '<option value="' + esc(c.part_no) + '">' + esc(c.name) + '</option>').join('');
+  $('catNames').innerHTML = S.cat.map(c => '<option value="' + esc(c.name) + '">' + esc(c.part_no || '') + '</option>').join('');
+}
+
+function catFind(v, by) {
+  const x = v.trim().toLowerCase();
+  if (!x) return null;
+  return S.cat.find(c => (by === 'part' ? (c.part_no || '') : c.name).toLowerCase() === x) || null;
+}
+
+function catPick(d, by) {
+  const c = catFind(d.querySelector(by === 'part' ? '.i_part' : '.i_item').value, by);
+  if (!c) return;
+  const q = d.querySelector('.i_quoted');
+  d.querySelector('.i_item').value = c.name;
+  d.querySelector('.i_part').value = c.part_no || '';
+  d.querySelector('.i_gst').value = c.gst_rate == null ? '' : c.gst_rate;
+  if (!d.querySelector('.i_qty').value) d.querySelector('.i_qty').value = 1;
+  const t = $('f_price_type').value, p = c.prices || {};
+  let pr = '';
+  if (t) {
+    if (p[t] != null) pr = p[t]; else toast('No ' + t + ' price for this item. Enter the price yourself.');
+  } else {
+    const v = Object.values(p).find(x => x != null && x !== '');
+    if (v != null) pr = v;
+  }
+  if (pr !== '') q.value = pr;
+  q.placeholder = 'Price quoted';
+  const cust = $('f_name').value.trim().toLowerCase();
+  if (cust) {
+    for (const l of S.leads) {
+      if (l.id === S.editId || l.name.toLowerCase() !== cust) continue;
+      const it = itemsOf(l.id).find(i => i.price_quoted != null && ((c.part_no && i.part_no === c.part_no) || i.item === c.name));
+      if (it) { q.placeholder = 'Last: ' + num(it.price_quoted); break; }
+    }
+  }
+  updTot();
+}
+
+function catRowsHtml() {
+  const types = S.co.price_types || ['Standard'];
+  const q = (S.catQ || '').toLowerCase();
+  const rows = S.cat.filter(c => !q || ((c.part_no || '') + ' ' + c.name + ' ' + (c.brand || '')).toLowerCase().includes(q));
+  $('cCount').textContent = rows.length + ' of ' + S.cat.length + ' items' + (rows.length > 200 ? ' (showing the first 200)' : '');
+  $('cTbl').innerHTML = rows.length
+    ? '<table class="tbl dtl"><thead><tr><th>Part no</th><th>Item</th><th>Brand</th><th>Unit</th><th>GST %</th>' + types.map(t => '<th>' + esc(t) + '</th>').join('') + '</tr></thead><tbody>' +
+      rows.slice(0, 200).map(c => '<tr data-cid="' + c.id + '"><td>' + esc(c.part_no) + '</td><td><b>' + esc(c.name) + '</b></td><td>' + esc(c.brand || '') + '</td><td>' + esc(c.unit || '') + '</td><td>' + esc(c.gst_rate == null ? '' : c.gst_rate) + '</td>' +
+        types.map(t => '<td>' + esc((c.prices || {})[t] == null ? '' : num((c.prices || {})[t])) + '</td>').join('') + '</tr>').join('') + '</tbody></table>'
+    : '<div class="empty">' + (S.cat.length ? 'No items match.' : 'The catalogue is empty. Upload your Excel price list or add items one by one.') + '</div>';
+  $('cTbl').querySelectorAll('tr[data-cid]').forEach(r => r.onclick = () => { if (S.can.manage_catalogue) openCat(r.dataset.cid); });
+}
+
+function renderCatalogue() {
+  const types = S.co.price_types || ['Standard'];
+  const mg = !!S.can.manage_catalogue;
+  $('vCat').innerHTML = '<div class="bar" style="flex-wrap:wrap"><input id="cQ" type="search" placeholder="Search part no, item or brand" value="' + esc(S.catQ || '') + '">' +
+    (mg ? '<button class="btn" id="cAdd">Add item</button><button class="btn ghost" id="cUp">Upload Excel</button><button class="btn ghost" id="cTpl">Download template</button>' : '') + '</div>' +
+    (mg ? '<div class="card"><h3>Price lists</h3><div class="bar"><input id="cPT" value="' + esc(types.join(', ')) + '" aria-label="Price list names"><button class="btn ghost" id="cPTs" type="button">Save names</button></div><div style="color:var(--mute);font-size:13px">The names of your price columns, separated by commas. For example: Retail, Dealer, Corporate.</div></div>' : '') +
+    '<div class="card"><h3 id="cCount"></h3><div id="cTbl" style="overflow-x:auto"></div></div>';
+  $('cQ').oninput = e => { S.catQ = e.target.value; catRowsHtml(); };
+  if (mg) {
+    $('cAdd').onclick = () => openCat(null);
+    $('cUp').onclick = openImport;
+    $('cTpl').onclick = catTemplate;
+    $('cPTs').onclick = savePriceTypes;
+  }
+  catRowsHtml();
+}
+
+async function savePriceTypes() {
+  const arr = [...new Set($('cPT').value.split(',').map(x => x.trim()).filter(Boolean))].slice(0, 8);
+  if (!arr.length) { toast('Enter at least one price list name.'); return; }
+  const { error } = await sb.rpc('ld_save_price_types', { wid: S.ws, p_types: arr });
+  if (error) { toast(error.message); return; }
+  S.co.price_types = arr;
+  renderCatalogue();
+  toast('Price list names saved');
+}
+
+function catTemplate() {
+  if (typeof XLSX === 'undefined') { toast('Excel library did not load. Check your connection.'); return; }
+  const types = S.co.price_types || ['Standard'];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Part No', 'Item Name', 'Brand', 'Unit', 'GST %'].concat(types), ['ABC-123', 'Example item', 'Brand', 'Nos', 18].concat(types.map(() => 1000))]), 'Price list');
+  XLSX.writeFile(wb, 'Lynco_price_list_template.xlsx');
+}
+
+function openCat(id) {
+  S.catEdit = id || null;
+  const c = id ? S.cat.find(x => x.id === id) : null;
+  const types = S.co.price_types || ['Standard'];
+  $('catTitle').textContent = c ? 'Edit item' : 'Add item';
+  $('c_part').value = c ? c.part_no : '';
+  $('c_name').value = c ? c.name : '';
+  $('c_brand').value = c && c.brand ? c.brand : '';
+  $('c_unit').value = c && c.unit ? c.unit : '';
+  $('c_gst').value = c && c.gst_rate != null ? c.gst_rate : '';
+  $('c_prices').innerHTML = types.map((t, i) => '<label class="field"><span>Price: ' + esc(t) + '</span><input type="number" min="0" step="any" data-pt="' + i + '" value="' + esc(c && c.prices && c.prices[t] != null ? c.prices[t] : '') + '"></label>').join('');
+  $('catDel').classList.toggle('hide', !c);
+  $('catErr').textContent = '';
+  $('catDlg').showModal();
+}
+
+async function saveCat() {
+  const types = S.co.price_types || ['Standard'];
+  const part = $('c_part').value.trim().toUpperCase(), name = $('c_name').value.trim();
+  if (!part || !name) { $('catErr').textContent = 'Enter the part number and the item name.'; return; }
+  const old = S.catEdit ? S.cat.find(x => x.id === S.catEdit) : null;
+  const prices = { ...((old && old.prices) || {}) };
+  $('c_prices').querySelectorAll('input[data-pt]').forEach(x => {
+    const t = types[Number(x.dataset.pt)];
+    if (x.value !== '') prices[t] = Number(x.value); else delete prices[t];
+  });
+  const row = { workspace_id: S.ws, part_no: part, name: name, brand: $('c_brand').value.trim() || null, unit: $('c_unit').value.trim() || null,
+    gst_rate: $('c_gst').value === '' ? null : Number($('c_gst').value), prices: prices, active: true, updated_at: new Date().toISOString() };
+  const { error } = S.catEdit ? await sb.from('ld_catalog').update(row).eq('id', S.catEdit) : await sb.from('ld_catalog').insert(row);
+  if (error) { $('catErr').textContent = error.code === '23505' ? 'That part number is already in the catalogue.' : error.message; return; }
+  sb.rpc('ld_note', { wid: S.ws, lid: null, txt: 'Catalogue: ' + (old ? 'changed ' : 'added ') + part + ' ' + name, ent: 'catalogue' });
+  $('catDlg').close();
+  await loadCat();
+  toast('Item saved');
+}
+
+async function delCat() {
+  if (!S.catEdit || !confirm('Delete this item from the catalogue? Quotes already made are not affected.')) return;
+  const old = S.cat.find(x => x.id === S.catEdit);
+  const { error } = await sb.from('ld_catalog').delete().eq('id', S.catEdit);
+  if (error) { $('catErr').textContent = error.message; return; }
+  sb.rpc('ld_note', { wid: S.ws, lid: null, txt: 'Catalogue: removed ' + (old ? old.part_no + ' ' + old.name : 'an item'), ent: 'catalogue' });
+  $('catDlg').close();
+  await loadCat();
+  toast('Item deleted');
+}
+
+const IMP_FIELDS = [['part_no', 'Part / Model No', ['part', 'model', 'sku', 'code']], ['name', 'Item name', ['name', 'description', 'item', 'product']],
+  ['brand', 'Brand / category', ['brand', 'category', 'make']], ['unit', 'Unit', ['unit', 'uom']], ['gst_rate', 'GST %', ['gst', 'tax']]];
+
+function openImport() {
+  $('impFile').value = '';
+  impRows = [];
+  $('impBody').innerHTML = '<p style="color:var(--mute);font-size:13px">Choose an Excel (.xlsx) or CSV file. You will match its columns to Lynco\u2019s fields, and see a preview, before anything is saved.</p>';
+  $('impDlg').showModal();
+}
+
+function impMap(hr) {
+  const head = (impRows[hr - 1] || []).map(h => String(h).trim());
+  const used = new Set();
+  const guess = words => {
+    const i = head.findIndex((h, j) => !used.has(j) && words.some(w => h.toLowerCase().includes(w)));
+    if (i >= 0) used.add(i);
+    return i;
+  };
+  const sel = (id, g) => '<select id="' + id + '"><option value="-1">(none)</option>' + head.map((h, i) => '<option value="' + i + '"' + (i === g ? ' selected' : '') + '>' + esc(h || ('Column ' + (i + 1))) + '</option>').join('') + '</select>';
+  const types = S.co.price_types || ['Standard'];
+  const fields = IMP_FIELDS.map(f => '<label class="field"><span>' + f[1] + '</span>' + sel('imp_' + f[0], guess(f[2])) + '</label>').join('');
+  const prices = types.map((t, i) => {
+    let g = head.findIndex((h, j) => !used.has(j) && h.toLowerCase().includes(t.toLowerCase()));
+    if (g < 0 && i === 0) g = head.findIndex((h, j) => !used.has(j) && /price|rate|mrp/i.test(h));
+    if (g >= 0) used.add(g);
+    return '<label class="field"><span>Price: ' + esc(t) + '</span>' + sel('impp_' + i, g) + '</label>';
+  }).join('');
+  $('impBody').innerHTML = '<label class="field"><span>Row that has the column headings</span><input id="impHr" type="number" min="1" value="' + hr + '"></label>' +
+    '<div class="two">' + fields + prices + '</div><div class="err" id="impErr"></div><div id="impPrev"></div>' +
+    '<div class="acts"><button class="btn ghost" id="impCancel" type="button">Cancel</button><button class="btn ghost" id="impPreview" type="button">Preview</button><button class="btn" id="impGo" type="button">Import</button></div>';
+  $('impHr').onchange = () => impMap(Math.max(1, Number($('impHr').value) || 1));
+  $('impCancel').onclick = () => $('impDlg').close();
+  $('impPreview').onclick = impPreview;
+  $('impGo').onclick = impGo;
+}
+
+function impBuild() {
+  const g = id => Number($(id).value);
+  const col = (r, i) => (i < 0 ? '' : r[i]);
+  const hr = Math.max(1, Number($('impHr').value) || 1);
+  const data = impRows.slice(hr).filter(r => r.some(c => String(c).trim() !== ''));
+  const types = S.co.price_types || ['Standard'];
+  const have = new Map(S.cat.map(c => [(c.part_no || '').toUpperCase(), c]));
+  const out = [], seen = new Set();
+  let bad = 0, nNew = 0, nUpd = 0;
+  data.forEach(r => {
+    const pn = String(col(r, g('imp_part_no'))).trim().toUpperCase();
+    const nm = String(col(r, g('imp_name'))).trim();
+    if (!pn || !nm || seen.has(pn)) { bad++; return; }
+    seen.add(pn);
+    const old = have.get(pn);
+    const prices = { ...((old && old.prices) || {}) };
+    types.forEach((t, i) => { const v = toNum(col(r, g('impp_' + i))); if (v != null) prices[t] = v; });
+    let gst = toNum(col(r, g('imp_gst_rate')));
+    if (gst != null && gst > 0 && gst < 1) gst = Math.round(gst * 100);
+    out.push({ workspace_id: S.ws, part_no: pn, name: nm, brand: String(col(r, g('imp_brand'))).trim() || null, unit: String(col(r, g('imp_unit'))).trim() || null,
+      gst_rate: gst, prices: prices, active: true, updated_at: new Date().toISOString() });
+    if (old) nUpd++; else nNew++;
+  });
+  return { out: out, bad: bad, nNew: nNew, nUpd: nUpd };
+}
+
+function impPreview() {
+  const b = impBuild();
+  $('impErr').textContent = '';
+  $('impPrev').innerHTML = '<p><b>' + b.nNew + '</b> new, <b>' + b.nUpd + '</b> to update, <b>' + b.bad + '</b> skipped (no part number or item name, or a repeated part number).</p>' +
+    '<div style="overflow-x:auto">' + tbl(b.out.slice(0, 5).map(r => ({ 'Part no': r.part_no, 'Item': r.name, 'GST %': r.gst_rate == null ? '' : r.gst_rate, ...r.prices }))) + '</div>';
+}
+
+async function impGo() {
+  const b = impBuild();
+  if (!b.out.length) { $('impErr').textContent = 'No usable rows. Check the part number and item name columns.'; return; }
+  for (let i = 0; i < b.out.length; i += 500) {
+    const { error } = await sb.from('ld_catalog').upsert(b.out.slice(i, i + 500), { onConflict: 'workspace_id,part_no' });
+    if (error) { $('impErr').textContent = error.message; return; }
+  }
+  sb.rpc('ld_note', { wid: S.ws, lid: null, txt: 'Price list uploaded: ' + b.out.length + ' items (' + b.nNew + ' new, ' + b.nUpd + ' updated)', ent: 'catalogue' });
+  $('impDlg').close();
+  await loadCat();
+  toast('Price list imported');
+}
+
+const ENT_ONE = { catalogue: 'catalogue', lead: 'lead', item: 'item', team: 'team member', role: 'role', status: 'status', company: 'company details', quote: 'quotation' };
+const ENT_ALL = { lead: 'Leads', item: 'Items', team: 'Team', role: 'Roles and rights', status: 'Statuses', company: 'Company details', quote: 'Quotations', catalogue: 'Catalogue' };
 const FLD = { name: 'Customer', contact_person: 'Contact person', phone: 'Phone', email: 'Email', address: 'Address', source: 'Source', stage_id: 'Status', assigned_to: 'Assigned to', notes: 'Notes',
   follow_up_on: 'Follow-up', won_price: 'Won price', lost_reason: 'Lost reason', pay_terms: 'Payment terms', delivery: 'Delivery time', warranty: 'Warranty',
   validity: 'Validity', remarks: 'Remarks', quote_no: 'Quote no', quote_date: 'Quote date', item: 'Item', part_no: 'Part no', quantity: 'Qty',
@@ -1052,6 +1319,8 @@ function renderView() {
   if (S.view === 'rep') renderRep();
   $('vFu').classList.toggle('hide', S.view !== 'fu');
   if (S.view === 'fu') renderFu();
+  $('vCat').classList.toggle('hide', S.view !== 'cat');
+  if (S.view === 'cat') renderCatalogue();
 }
 
 function hbars(rows, pre) {
@@ -1243,6 +1512,21 @@ $('pwSave').onclick = changePw;
 $('outOthers').onclick = signOutOthers;
 $('pdf').onclick = () => makeQuotePdf('save');
 $('pdfShare').onclick = () => makeQuotePdf('share');
+$('catSave').onclick = saveCat;
+$('catDel').onclick = delCat;
+$('catCancel').onclick = () => $('catDlg').close();
+$('impFile').onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  if (typeof XLSX === 'undefined') { toast('Excel library did not load. Check your connection.'); return; }
+  const rd = new FileReader();
+  rd.onload = ev => {
+    const wb = XLSX.read(ev.target.result, { type: 'array' });
+    impRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+    impMap(1);
+  };
+  rd.readAsArrayBuffer(f);
+};
 $('forgot').onclick = showForgot;
 sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') showReset(); });
 $('f_stage').onchange = syncOutcome;
