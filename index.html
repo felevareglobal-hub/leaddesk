@@ -113,6 +113,7 @@ dialog h2{margin:0 0 14px;font-size:19px}
 <dialog id="dlg">
   <h2 id="dlgTitle">Add lead</h2>
   <label class="field"><span>Customer / company</span><input id="f_name"></label>
+  <label class="field"><span>Contact person (the person concerned)</span><input id="f_contact_person"></label>
   <div class="two">
     <label class="field"><span>Phone</span><input id="f_phone" type="tel"></label>
     <label class="field"><span>Email</span><input id="f_email" type="email"></label>
@@ -387,7 +388,7 @@ function renderList() {
   const rows = S.leads.filter(l => {
     if (S.filter !== 'all' && l.stage_id !== S.filter) return false;
     if (!q) return true;
-    return [l.name, l.phone, l.email, l.source, l.lost_reason, itemLine(itemsOf(l.id), true)].some(v => (v || '').toLowerCase().includes(q));
+    return [l.name, l.phone, l.email, l.source, l.lost_reason, l.contact_person, itemLine(itemsOf(l.id), true)].some(v => (v || '').toLowerCase().includes(q));
   });
   if (!rows.length) {
     $('list').innerHTML = '<div class="empty">' + (S.leads.length ? 'No leads match this view.' : 'No leads yet. Select Add lead to enter your first one.') + '</div>';
@@ -400,7 +401,7 @@ function renderList() {
     const late = l.follow_up_on && l.follow_up_on < today && st && st.kind === 'open';
     const outcome = st && st.kind === 'won' && l.won_price != null ? '<br><b style="color:var(--won)">Won at ' + num(l.won_price) + '</b>' : (st && st.kind === 'lost' && l.lost_reason ? '<br><b style="color:var(--lost)">Lost: ' + esc(l.lost_reason) + '</b>' : '');
     return '<div class="row k-' + (st ? st.kind : 'open') + '" style="background:' + tint(l.stage_id)[0] + ';border-left-color:' + tint(l.stage_id)[1] + '" data-id="' + l.id + '">' +
-      '<div><div class="n">' + esc(l.name) + '</div><div class="s">' + esc(itemLine(its) || l.phone || l.email || 'No item') + '</div></div>' +
+      '<div><div class="n">' + esc(l.name) + (l.contact_person ? ' (' + esc(l.contact_person) + ')' : '') + '</div><div class="s">' + esc(itemLine(its) || l.phone || l.email || 'No item') + '</div></div>' +
       '<div class="s">' + its.length + (its.length === 1 ? ' item' : ' items') + ' \u00b7 Qty ' + num(its.reduce((a, i) => a + (Number(i.quantity) || 0), 0)) + '<br>Quoted ' + num(sum(its, 'price_quoted')) + ' + GST ' + num(gstAmt(its)) + ' \u00b7 Target ' + num(sum(its, 'target_price')) + outcome + '</div>' +
       '<div><select data-stage="' + l.id + '" aria-label="Status"' + (S.can.edit_leads ? '' : ' disabled') + '>' + opts + '</select></div>' +
       '<div class="s">' + esc(who(l.assigned_to)) + '<br><span class="' + (late ? 'late' : '') + '">' + (l.follow_up_on ? 'Follow up ' + l.follow_up_on : 'No follow-up') + '</span></div></div>';
@@ -456,7 +457,7 @@ function openLead(id, presetStage) {
   const its0 = l ? itemsOf(l.id) : [];
   (its0.length ? its0 : [{}]).forEach(addItemRow);
   updTot();
-  ['address', 'follow_up_on', 'won_price', 'lost_reason', 'pay_terms', 'delivery', 'warranty', 'validity', 'remarks'].forEach(k => { $('f_' + k).value = l && l[k] != null ? l[k] : ''; });
+  ['contact_person', 'address', 'follow_up_on', 'won_price', 'lost_reason', 'pay_terms', 'delivery', 'warranty', 'validity', 'remarks'].forEach(k => { $('f_' + k).value = l && l[k] != null ? l[k] : ''; });
   if (!l && S.leads[0]) ['pay_terms', 'delivery', 'warranty', 'validity'].forEach(k => { $('f_' + k).value = S.leads[0][k] || ''; });
   $('f_assign').value = l && l.assigned_to ? l.assigned_to : '';
   if (presetStage) $('f_stage').value = presetStage;
@@ -479,6 +480,7 @@ async function saveLead() {
     name, phone: $('f_phone').value.trim() || null, email: $('f_email').value.trim() || null,
     source: $('f_source').value.trim() || null, stage_id: $('f_stage').value, notes: $('f_notes').value.trim() || null,
     follow_up_on: $('f_follow_up_on').value || null,
+    contact_person: $('f_contact_person').value.trim() || null,
     address: $('f_address').value.trim() || null,
     assigned_to: $('f_assign').value || null,
     pay_terms: $('f_pay_terms').value.trim() || null, delivery: $('f_delivery').value.trim() || null,
@@ -805,7 +807,7 @@ function shareWhatsApp() {
   const tl = [['Payment terms', 'f_pay_terms'], ['Delivery time', 'f_delivery'], ['Warranty', 'f_warranty'], ['Validity', 'f_validity'], ['Additional remarks', 'f_remarks']]
     .map(t => [t[0], $(t[1]).value.trim()]).filter(t => t[1]);
   if (S.editId) sb.rpc('ld_note', { wid: S.ws, lid: S.editId, txt: 'WhatsApp quotation opened' });
-  window.open('https://wa.me/' + ph + '?text=' + encodeURIComponent(waMessage($('f_name').value.trim() || 'there', items, tl)), '_blank');
+  window.open('https://wa.me/' + ph + '?text=' + encodeURIComponent(waMessage($('f_contact_person').value.trim() || $('f_name').value.trim() || 'there', items, tl)), '_blank');
 }
 
 const money = v => Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -838,7 +840,7 @@ async function makeQuotePdf(mode) {
   doc.text('Quote no: ' + qno, W - M, 24, { align: 'right' });
   doc.text('Date: ' + new Date().toLocaleDateString('en-GB'), W - M, 29, { align: 'right' });
   y = Math.max(y, 34) + 4;
-  const to = [$('f_name').value.trim()].concat(doc.splitTextToSize($('f_address').value.trim(), 90), [$('f_phone').value.trim(), $('f_email').value.trim()]).filter(Boolean);
+  const to = [$('f_name').value.trim(), $('f_contact_person').value.trim() ? 'Kind Attn: ' + $('f_contact_person').value.trim() : ''].concat(doc.splitTextToSize($('f_address').value.trim(), 90), [$('f_phone').value.trim(), $('f_email').value.trim()]).filter(Boolean);
   doc.setFont('helvetica', 'bold');
   doc.text('To:', M, y);
   doc.setFont('helvetica', 'normal');
@@ -908,7 +910,7 @@ async function makeQuotePdf(mode) {
 
 const ENT_ONE = { lead: 'lead', item: 'item', team: 'team member', role: 'role', status: 'status', company: 'company details', quote: 'quotation' };
 const ENT_ALL = { lead: 'Leads', item: 'Items', team: 'Team', role: 'Roles and rights', status: 'Statuses', company: 'Company details', quote: 'Quotations' };
-const FLD = { name: 'Customer', phone: 'Phone', email: 'Email', address: 'Address', source: 'Source', stage_id: 'Status', assigned_to: 'Assigned to', notes: 'Notes',
+const FLD = { name: 'Customer', contact_person: 'Contact person', phone: 'Phone', email: 'Email', address: 'Address', source: 'Source', stage_id: 'Status', assigned_to: 'Assigned to', notes: 'Notes',
   follow_up_on: 'Follow-up', won_price: 'Won price', lost_reason: 'Lost reason', pay_terms: 'Payment terms', delivery: 'Delivery time', warranty: 'Warranty',
   validity: 'Validity', remarks: 'Remarks', quote_no: 'Quote no', quote_date: 'Quote date', item: 'Item', part_no: 'Part no', quantity: 'Qty',
   price_quoted: 'Price quoted', target_price: 'Target price', gst_rate: 'GST %', role: 'Role', manage_team: 'Manage team', add_leads: 'Add leads',
@@ -1097,7 +1099,7 @@ function repData() {
   ls.forEach(l => {
     const st = stageOf(l.stage_id), its = itemsOf(l.id);
     (its.length ? its : [{}]).forEach((it, i) => rows.push({
-      'Date': new Date(l.created_at).toLocaleDateString('en-GB'), 'Customer': l.name, 'Phone': l.phone || '', 'Email': l.email || '', 'Address': l.address || '', 'Source': l.source || '',
+      'Date': new Date(l.created_at).toLocaleDateString('en-GB'), 'Customer': l.name, 'Contact person': l.contact_person || '', 'Phone': l.phone || '', 'Email': l.email || '', 'Address': l.address || '', 'Source': l.source || '',
       'Item': it.item || '', 'Part / Model No': it.part_no || '', 'Qty': nv(it.quantity), 'Price quoted': nv(it.price_quoted), 'Target price': nv(it.target_price),
       'Line value (excl. GST)': it.price_quoted == null ? '' : (Number(it.quantity) || 1) * Number(it.price_quoted),
       'GST %': nv(it.gst_rate), 'GST amount': it.price_quoted == null ? '' : (Number(it.quantity) || 1) * Number(it.price_quoted) * (Number(it.gst_rate) || 0) / 100,
