@@ -97,8 +97,8 @@ dialog h2{margin:0 0 14px;font-size:19px}
 <div id="app" class="hide">
   <header><div><b>Lynco</b><span id="wsName"></span></div><div><span id="whoAmI" style="margin-right:12px;opacity:.9;font-size:14px"></span><button id="teamBtn" class="hide">Settings</button> <button id="logout">Sign out</button></div></header>
   <main>
-    <nav class="tabs" id="tabs"><button data-v="leads">Leads</button><button data-v="dash">Dashboard</button><button data-v="rep">Reports</button><button data-v="act" id="actTab" class="hide">Activity</button></nav>
-    <div id="vDash" class="hide"></div><div id="vRep" class="hide"></div><div id="vAct" class="hide"></div>
+    <nav class="tabs" id="tabs"><button data-v="leads">Leads</button><button data-v="fu" id="fuTab">Follow-ups</button><button data-v="dash">Dashboard</button><button data-v="rep">Reports</button><button data-v="act" id="actTab" class="hide">Activity</button></nav>
+    <div id="vFu" class="hide"></div><div id="vDash" class="hide"></div><div id="vRep" class="hide"></div><div id="vAct" class="hide"></div>
     <div id="vLeads">
     <div class="pipe" id="pipe"></div>
     <div class="bar">
@@ -363,7 +363,7 @@ async function loadData() {
   S.items = it.data || [];
   S.actLoaded = false;
   S.roles = rl.data && rl.data.length ? rl.data : [{ role: 'agent' }, { role: 'owner' }];
-  S.can = S.roles.find(r => r.role === S.role) || (S.role === 'owner' ? { manage_team: true, add_leads: true, edit_leads: true, delete_leads: true, view_activity: true } : { add_leads: true, edit_leads: true, delete_leads: true });
+  S.can = S.roles.find(r => r.role === S.role) || (S.role === 'owner' ? { manage_team: true, add_leads: true, edit_leads: true, delete_leads: true, view_activity: true, view_all_leads: true } : { add_leads: true, edit_leads: true, delete_leads: true });
 }
 
 /* ---------- Render ---------- */
@@ -460,6 +460,7 @@ function openLead(id, presetStage) {
   ['contact_person', 'address', 'follow_up_on', 'won_price', 'lost_reason', 'pay_terms', 'delivery', 'warranty', 'validity', 'remarks'].forEach(k => { $('f_' + k).value = l && l[k] != null ? l[k] : ''; });
   if (!l && S.leads[0]) ['pay_terms', 'delivery', 'warranty', 'validity'].forEach(k => { $('f_' + k).value = S.leads[0][k] || ''; });
   $('f_assign').value = l && l.assigned_to ? l.assigned_to : '';
+  if (!l && !S.can.view_all_leads) $('f_assign').value = S.uid;
   if (presetStage) $('f_stage').value = presetStage;
   syncOutcome();
   $('del').classList.toggle('hide', !l || !S.can.delete_leads);
@@ -549,7 +550,7 @@ function renderTeam() {
   $('teamList').querySelectorAll('button[data-rm]').forEach(b => b.onclick = () => removeMember(b.dataset.rm));
 }
 
-const RIGHTS = [['manage_team', 'Manage team'], ['add_leads', 'Add leads'], ['edit_leads', 'Edit leads'], ['delete_leads', 'Delete leads'], ['view_activity', 'View activity']];
+const RIGHTS = [['manage_team', 'Manage team'], ['add_leads', 'Add leads'], ['edit_leads', 'Edit leads'], ['delete_leads', 'Delete leads'], ['view_activity', 'View activity'], ['view_all_leads', 'See all leads']];
 
 function renderRoles() {
   $('roleList').innerHTML = '<table class="tbl"><thead><tr><th>Role</th>' + RIGHTS.map(g => '<th>' + g[1] + '</th>').join('') + '<th></th></tr></thead><tbody>' +
@@ -562,9 +563,9 @@ function renderRoles() {
 
 async function saveRights(role, right, val) {
   const r = S.roles.find(x => x.role === role) || {};
-  const v = { manage_team: !!r.manage_team, add_leads: !!r.add_leads, edit_leads: !!r.edit_leads, delete_leads: !!r.delete_leads, view_activity: !!r.view_activity };
+  const v = { manage_team: !!r.manage_team, add_leads: !!r.add_leads, edit_leads: !!r.edit_leads, delete_leads: !!r.delete_leads, view_activity: !!r.view_activity, view_all_leads: !!r.view_all_leads };
   v[right] = val;
-  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: role, p_manage: v.manage_team, p_add: v.add_leads, p_edit: v.edit_leads, p_delete: v.delete_leads, p_view: v.view_activity });
+  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: role, p_manage: v.manage_team, p_add: v.add_leads, p_edit: v.edit_leads, p_delete: v.delete_leads, p_view: v.view_activity, p_all: v.view_all_leads });
   $('teamErr').textContent = error ? error.message : '';
   await boot();
   fitTeamDlg();
@@ -576,7 +577,7 @@ async function addRole() {
   const name = $('t_newrole').value.trim();
   if (!name) { $('teamErr').textContent = 'Enter a role name.'; return; }
   if (S.roles.some(r => r.role.toLowerCase() === name.toLowerCase())) { $('teamErr').textContent = 'That role already exists.'; return; }
-  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: name, p_manage: false, p_add: false, p_edit: false, p_delete: false, p_view: false });
+  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: name, p_manage: false, p_add: false, p_edit: false, p_delete: false, p_view: false, p_all: false });
   $('teamErr').textContent = error ? error.message : '';
   if (error) return;
   $('t_newrole').value = '';
@@ -986,9 +987,61 @@ function exportAct() {
   XLSX.writeFile(wb, 'Lynco_activity_' + new Date().toLocaleDateString('en-CA') + '.xlsx');
 }
 
+function fuLists() {
+  const today = new Date().toLocaleDateString('en-CA');
+  const end = new Date(Date.now() + 7 * 86400000).toLocaleDateString('en-CA');
+  const open = S.leads.filter(l => kindOf(l) === 'open' && l.follow_up_on);
+  const byDate = (a, b) => (a.follow_up_on < b.follow_up_on ? -1 : 1);
+  return {
+    today: today,
+    over: open.filter(l => l.follow_up_on < today).sort(byDate),
+    now: open.filter(l => l.follow_up_on === today),
+    soon: open.filter(l => l.follow_up_on > today && l.follow_up_on <= end).sort(byDate)
+  };
+}
+
+function fuRow(l, late) {
+  const its = itemsOf(l.id);
+  return '<tr data-id="' + l.id + '"><td><b>' + esc(l.name) + '</b>' + (l.contact_person ? '<br>' + esc(l.contact_person) : '') + '</td>' +
+    '<td>' + (l.phone ? '<a href="tel:' + esc(l.phone.replace(/[^+\d]/g, '')) + '">' + esc(l.phone) + '</a>' : '') + '</td>' +
+    '<td>' + esc(itemLine(its) || '-') + '</td>' +
+    '<td' + (late ? ' class="late"' : '') + '>' + esc(l.follow_up_on) + '</td>' +
+    '<td>' + esc(l.assigned_to ? who(l.assigned_to) : 'Unassigned') + '</td>' +
+    (S.can.edit_leads ? '<td><input type="date" data-nx="' + l.id + '" aria-label="Next follow-up date"> <button class="btn" data-done="' + l.id + '" type="button">Done</button></td>' : '') + '</tr>';
+}
+
+function fuCard(title, ls, late) {
+  if (!ls.length) return '';
+  return '<div class="card"><h3>' + title + ' (' + ls.length + ')</h3><div style="overflow-x:auto"><table class="tbl dtl"><thead><tr><th>Customer</th><th>Phone</th><th>Items</th><th>Follow-up</th><th>Assigned to</th>' +
+    (S.can.edit_leads ? '<th>Next follow-up on</th>' : '') + '</tr></thead><tbody>' + ls.map(l => fuRow(l, late)).join('') + '</tbody></table></div></div>';
+}
+
+function renderFu() {
+  const f = fuLists();
+  const html = fuCard('Overdue', f.over, true) + fuCard('Due today', f.now, false) + fuCard('Next 7 days', f.soon, false);
+  $('vFu').innerHTML = html || '<div class="card"><div class="empty">Nothing is due. Follow-up dates you set on open leads show here.</div></div>';
+  $('vFu').querySelectorAll('button[data-done]').forEach(b => b.onclick = () => {
+    const v = $('vFu').querySelector('input[data-nx="' + b.dataset.done + '"]').value;
+    if (!v && !confirm('No next date chosen. Clear the follow-up for this lead?')) return;
+    fuDone(b.dataset.done, v);
+  });
+  $('vFu').querySelectorAll('tr[data-id]').forEach(r => r.onclick = e => { if (!e.target.closest('input,button,a')) openLead(r.dataset.id); });
+}
+
+async function fuDone(id, next) {
+  const { error } = await sb.from('ld_leads').update({ follow_up_on: next || null }).eq('id', id);
+  if (error) { toast(error.message); return; }
+  await loadData();
+  render();
+  toast(next ? 'Next follow-up set' : 'Follow-up cleared');
+}
+
 function renderView() {
   if (S.view === 'act' && !S.can.view_activity) S.view = 'leads';
   $('actTab').classList.toggle('hide', !S.can.view_activity);
+  const fc = fuLists();
+  const due = fc.over.length + fc.today.length;
+  $('fuTab').textContent = 'Follow-ups' + (due ? ' (' + due + ')' : '');
   $('vAct').classList.toggle('hide', S.view !== 'act');
   if (S.view === 'act') renderAct();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === S.view));
@@ -997,6 +1050,8 @@ function renderView() {
   $('vRep').classList.toggle('hide', S.view !== 'rep');
   if (S.view === 'dash') renderDash();
   if (S.view === 'rep') renderRep();
+  $('vFu').classList.toggle('hide', S.view !== 'fu');
+  if (S.view === 'fu') renderFu();
 }
 
 function hbars(rows, pre) {
