@@ -58,7 +58,7 @@ main{max-width:1000px;margin:0 auto;padding:20px 16px 60px}
 .row .s{color:var(--mute);font-size:13px}
 .row select{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;max-width:100%}
 .late{color:var(--lost);font-weight:600}.two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}dialog{max-height:92vh;overflow:auto}.mem{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
-.tabs{display:flex;gap:6px;margin-bottom:16px}.tabs button{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:8px 18px;font-weight:600}.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}.tabs button{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:8px 18px;font-weight:600}.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}.kpi{border-radius:10px;padding:14px;color:#fff;background-image:linear-gradient(135deg,#ffffff30,#00000018)}.kpi b{display:block;font-size:26px;line-height:1.15}.kpi small{opacity:.92}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}.card h3{margin:0 0 12px;font-size:15px}
 .dn{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.dw{position:relative;width:130px;height:130px;flex:none}.dw div{width:100%;height:100%;border-radius:50%}.dw::after{content:attr(data-t);position:absolute;inset:26px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px}
@@ -75,6 +75,19 @@ main{max-width:1000px;margin:0 auto;padding:20px 16px 60px}
 .srow{display:grid;grid-template-columns:1fr 90px auto auto auto;gap:6px;margin-bottom:6px}.srow input,.srow select{padding:6px;border:1px solid var(--line);border-radius:6px;min-width:0}.srow button{border:1px solid var(--line);background:#fff;border-radius:6px;min-width:30px}.srow button:disabled{opacity:.4}
 .crow{display:grid;grid-template-columns:1.2fr 1fr 1fr 1.2fr auto;gap:6px;margin-bottom:6px}.crow input{padding:7px;border:1px solid var(--line);border-radius:6px;min-width:0}.crow .x{border:1px solid var(--line);background:#fff;border-radius:6px;width:32px}
 @media(max-width:640px){.crow{grid-template-columns:1fr 1fr}}
+.bbar,.msheet{display:none}
+@media(max-width:640px){
+  .tabs{display:none}
+  .bbar{display:flex;position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:20}
+  .bbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px 6px;border:0;background:transparent;color:var(--mute);font-size:11px;position:relative}
+  .bbar button.on{color:var(--accent);font-weight:600}
+  .bbar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .bbar .bd{position:absolute;top:3px;left:54%;background:var(--lost);color:#fff;border-radius:9px;font-size:10px;font-style:normal;padding:0 5px;line-height:15px}
+  .msheet{display:block;position:fixed;right:8px;bottom:calc(66px + env(safe-area-inset-bottom));background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px #0003;z-index:21;min-width:160px}
+  .msheet button{display:block;width:100%;text-align:left;padding:13px 16px;border:0;background:transparent;font-size:15px}
+  main{padding-bottom:96px}
+  #toast{bottom:84px}
+}
 .empty{padding:36px 16px;text-align:center;color:var(--mute)}
 dialog{border:0;border-radius:12px;padding:22px;width:min(620px,94vw);box-shadow:0 12px 40px #0004}
 dialog::backdrop{background:#13242D88}
@@ -118,6 +131,7 @@ dialog h2{margin:0 0 14px;font-size:19px}
     <div class="list" id="list"></div>
     </div>
   </main>
+  <nav id="bbar" class="bbar"></nav><div id="moreSheet" class="msheet hide"></div>
 </div>
 
 <dialog id="dlg">
@@ -1599,6 +1613,33 @@ async function fuDone(id, next) {
   toast(next ? 'Next follow-up set' : 'Follow-up cleared');
 }
 
+const BB = [
+  ['leads', 'Leads', '<path d="M4 6h16M4 12h16M4 18h10"/>'],
+  ['fu', 'Follow-ups', '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'],
+  ['cus', 'Customers', '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>'],
+  ['dash', 'Dashboard', '<path d="M5 20V10M12 20V4M19 20v-7"/>']
+];
+
+function renderBbar() {
+  const f = fuLists();
+  const n = f.over.length + f.now.length;
+  const more = [['rep', 'Reports'], ['cat', 'Catalogue']].concat(S.can.view_activity ? [['act', 'Activity']] : []);
+  const inMore = more.some(m => m[0] === S.view);
+  $('bbar').innerHTML = BB.map(b => '<button data-v="' + b[0] + '"' + (S.view === b[0] ? ' class="on"' : '') + '><svg viewBox="0 0 24 24">' + b[2] + '</svg><span>' + b[1] + '</span>' + (b[0] === 'fu' && n ? '<i class="bd">' + n + '</i>' : '') + '</button>').join('') +
+    '<button data-more="1"' + (inMore || S.moreOpen ? ' class="on"' : '') + '><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg><span>More</span></button>';
+  $('moreSheet').innerHTML = more.map(m => '<button data-v="' + m[0] + '">' + m[1] + '</button>').join('');
+  $('moreSheet').classList.toggle('hide', !S.moreOpen);
+}
+
+function goView(e) {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.more) { S.moreOpen = !S.moreOpen; renderBbar(); return; }
+  S.moreOpen = false;
+  S.view = b.dataset.v;
+  renderView();
+}
+
 function renderView() {
   if (S.view === 'act' && !S.can.view_activity) S.view = 'leads';
   $('actTab').classList.toggle('hide', !S.can.view_activity);
@@ -1619,6 +1660,7 @@ function renderView() {
   if (S.view === 'cat') renderCatalogue();
   $('vCus').classList.toggle('hide', S.view !== 'cus');
   if (S.view === 'cus') renderCust();
+  renderBbar();
 }
 
 function hbars(rows, pre) {
@@ -1821,6 +1863,8 @@ $('installBtn').onclick = async () => {
   $('installBtn').classList.add('hide');
 };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+$('bbar').onclick = goView;
+$('moreSheet').onclick = goView;
 $('catSave').onclick = saveCat;
 $('cuSave').onclick = saveCust;
 $('cuDel').onclick = delCust;
