@@ -575,7 +575,7 @@ async function saveLead() {
 }
 
 async function deleteLead() {
-  if (!S.editId || !confirm('Delete this lead? This cannot be undone.')) return;
+  if (!S.editId || !confirm('Delete this lead? Its details are saved in the Activity history, so an owner can restore it later.')) return;
   const { error } = await sb.from('ld_leads').delete().eq('id', S.editId);
   if (error) { $('dlgErr').textContent = error.message; return; }
   $('dlg').close();
