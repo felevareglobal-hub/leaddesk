@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lynco</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#13242D">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lynco">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -97,7 +105,7 @@ dialog h2{margin:0 0 14px;font-size:19px}
 </section>
 
 <div id="app" class="hide">
-  <header><div><b>Lynco</b><span id="wsName"></span></div><div><span id="whoAmI" style="margin-right:12px;opacity:.9;font-size:14px"></span><button id="teamBtn" class="hide">Settings</button> <button id="logout">Sign out</button></div></header>
+  <header><div><b>Lynco</b><span id="wsName"></span></div><div><span id="whoAmI" style="margin-right:12px;opacity:.9;font-size:14px"></span><button id="installBtn" class="hide">Install app</button> <button id="teamBtn" class="hide">Settings</button> <button id="logout">Sign out</button></div></header>
   <main>
     <nav class="tabs" id="tabs"><button data-v="leads">Leads</button><button data-v="fu" id="fuTab">Follow-ups</button><button data-v="cus" id="cusTab">Customers</button><button data-v="dash">Dashboard</button><button data-v="rep">Reports</button><button data-v="cat" id="catTab">Catalogue</button><button data-v="act" id="actTab" class="hide">Activity</button></nav>
     <div id="vFu" class="hide"></div><div id="vCat" class="hide"></div><div id="vCus" class="hide"></div><div id="vDash" class="hide"></div><div id="vRep" class="hide"></div><div id="vAct" class="hide"></div>
@@ -161,6 +169,7 @@ dialog h2{margin:0 0 14px;font-size:19px}
 </dialog>
 <dialog id="teamDlg">
   <h2>Settings</h2>
+  <div style="font-size:13px;color:var(--mute);margin:-4px 0 12px">Install Lynco on your phone: on Android, open the Chrome menu and choose Install app. On iPhone, open Lynco in Safari, tap Share, then Add to Home Screen.</div>
   <label class="field"><span>Your name (shown on quotes you send)</span><input id="t_me" autocomplete="name"></label>
   <div class="acts" style="margin:-4px 0 14px"><button class="btn ghost" id="meSave" type="button">Save my name</button></div>
   <label class="field"><span>Change your password (at least 8 characters)</span><input id="t_pw" type="password" autocomplete="new-password"></label>
@@ -245,6 +254,10 @@ dialog h2{margin:0 0 14px;font-size:19px}
 <script>
 const SUPABASE_URL = 'https://mbmrzyhcjivrbiaayiah.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_NS2LViVIr9dN1UJ_Qjralg_fPdxOnHA';
+if (typeof supabase === 'undefined') {
+  document.body.innerHTML = '<p style="font:16px system-ui;padding:32px;text-align:center">Lynco needs an internet connection. Please reconnect and refresh this page.</p>';
+  throw new Error('offline');
+}
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const S = { custs: [], contacts: [], custLoaded: false, leadCust: null, custQ: '', custEdit: null, cat: [], catLoaded: false, catEdit: null, catQ: '', act: [], actLoaded: false, af: { user: '', ent: '', from: '', to: '' }, co: {}, recovery: false, uid: '', can: {}, roles: [], me: '', dk: '', view: 'leads', items: [], repY: String(new Date().getFullYear()), repM: '', role: '', team: [], ws: null, wsName: '', stages: [], leads: [], filter: 'all', q: '', editId: null, mode: 'login' };
@@ -1797,6 +1810,17 @@ $('pwSave').onclick = changePw;
 $('outOthers').onclick = signOutOthers;
 $('pdf').onclick = () => makeQuotePdf('save');
 $('pdfShare').onclick = () => makeQuotePdf('share');
+let installEv = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; $('installBtn').classList.remove('hide'); });
+window.addEventListener('appinstalled', () => { installEv = null; $('installBtn').classList.add('hide'); toast('Lynco installed'); });
+$('installBtn').onclick = async () => {
+  if (!installEv) return;
+  installEv.prompt();
+  await installEv.userChoice;
+  installEv = null;
+  $('installBtn').classList.add('hide');
+};
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 $('catSave').onclick = saveCat;
 $('cuSave').onclick = saveCust;
 $('cuDel').onclick = delCust;
