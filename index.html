@@ -65,6 +65,8 @@ main{max-width:1000px;margin:0 auto;padding:20px 16px 60px}
 .click{cursor:pointer}.lg.click:hover,.hb.click:hover,.mcol small.click:hover{text-decoration:underline}.stack i.click:hover{filter:brightness(1.15)}
 .mem .btn{padding:4px 10px}.mem select{padding:4px 6px;border:1px solid var(--line);border-radius:6px}.mem>span:last-child{display:flex;gap:6px;align-items:center}
 .srow{display:grid;grid-template-columns:1fr 90px auto auto auto;gap:6px;margin-bottom:6px}.srow input,.srow select{padding:6px;border:1px solid var(--line);border-radius:6px;min-width:0}.srow button{border:1px solid var(--line);background:#fff;border-radius:6px;min-width:30px}.srow button:disabled{opacity:.4}
+.crow{display:grid;grid-template-columns:1.2fr 1fr 1fr 1.2fr auto;gap:6px;margin-bottom:6px}.crow input{padding:7px;border:1px solid var(--line);border-radius:6px;min-width:0}.crow .x{border:1px solid var(--line);background:#fff;border-radius:6px;width:32px}
+@media(max-width:640px){.crow{grid-template-columns:1fr 1fr}}
 .empty{padding:36px 16px;text-align:center;color:var(--mute)}
 dialog{border:0;border-radius:12px;padding:22px;width:min(620px,94vw);box-shadow:0 12px 40px #0004}
 dialog::backdrop{background:#13242D88}
@@ -97,8 +99,8 @@ dialog h2{margin:0 0 14px;font-size:19px}
 <div id="app" class="hide">
   <header><div><b>Lynco</b><span id="wsName"></span></div><div><span id="whoAmI" style="margin-right:12px;opacity:.9;font-size:14px"></span><button id="teamBtn" class="hide">Settings</button> <button id="logout">Sign out</button></div></header>
   <main>
-    <nav class="tabs" id="tabs"><button data-v="leads">Leads</button><button data-v="fu" id="fuTab">Follow-ups</button><button data-v="dash">Dashboard</button><button data-v="rep">Reports</button><button data-v="cat" id="catTab">Catalogue</button><button data-v="act" id="actTab" class="hide">Activity</button></nav>
-    <div id="vFu" class="hide"></div><div id="vCat" class="hide"></div><div id="vDash" class="hide"></div><div id="vRep" class="hide"></div><div id="vAct" class="hide"></div>
+    <nav class="tabs" id="tabs"><button data-v="leads">Leads</button><button data-v="fu" id="fuTab">Follow-ups</button><button data-v="cus" id="cusTab">Customers</button><button data-v="dash">Dashboard</button><button data-v="rep">Reports</button><button data-v="cat" id="catTab">Catalogue</button><button data-v="act" id="actTab" class="hide">Activity</button></nav>
+    <div id="vFu" class="hide"></div><div id="vCat" class="hide"></div><div id="vCus" class="hide"></div><div id="vDash" class="hide"></div><div id="vRep" class="hide"></div><div id="vAct" class="hide"></div>
     <div id="vLeads">
     <div class="pipe" id="pipe"></div>
     <div class="bar">
@@ -112,7 +114,10 @@ dialog h2{margin:0 0 14px;font-size:19px}
 
 <dialog id="dlg">
   <h2 id="dlgTitle">Add lead</h2>
-  <label class="field"><span>Customer / company</span><input id="f_name"></label>
+  <label class="field"><span>Customer / company</span><input id="f_name" list="custNames"></label>
+  <div id="custNote" class="hide" style="margin:-6px 0 10px;font-size:13px;color:var(--accent)">Linked to a customer record</div>
+  <label class="field hide" id="newCustWrap" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f_newcust" checked style="width:auto"><span style="margin:0">Save this as a new customer in the Customers list</span></label>
+  <label class="field hide"><span>Saved contact persons</span><select id="f_contact_sel"></select></label>
   <label class="field"><span>Contact person (the person concerned)</span><input id="f_contact_person"></label>
   <div class="two">
     <label class="field"><span>Phone</span><input id="f_phone" type="tel"></label>
@@ -199,6 +204,23 @@ dialog h2{margin:0 0 14px;font-size:19px}
   <div class="err" id="teamErr"></div>
   <div class="acts"><button class="btn ghost" id="teamClose">Close</button><button class="btn" id="teamAdd">Add to team</button></div>
 </dialog>
+<dialog id="custDlg">
+  <h2 id="custTitle">Add customer</h2>
+  <label class="field"><span>Company / customer name</span><input id="cu_name"></label>
+  <div class="two">
+    <label class="field"><span>Phone</span><input id="cu_phone" type="tel"></label>
+    <label class="field"><span>Email</span><input id="cu_email" type="email"></label>
+    <label class="field"><span>GSTIN</span><input id="cu_gstin"></label>
+    <label class="field"><span>Default price list</span><select id="cu_pt"></select></label>
+  </div>
+  <label class="field"><span>Address</span><textarea id="cu_addr" rows="2"></textarea></label>
+  <div style="font-weight:600;margin:4px 0 6px">Contact persons</div>
+  <div id="cu_contacts"></div>
+  <button class="btn ghost" id="cuAddContact" type="button" style="margin-bottom:12px">Add contact person</button>
+  <div id="cuHist"></div>
+  <div class="err" id="cuErr"></div>
+  <div class="acts"><button class="btn danger sp hide" id="cuDel" type="button">Delete</button><button class="btn ghost hide" id="cuNewLead" type="button">New lead</button><button class="btn ghost" id="cuClose" type="button">Close</button><button class="btn" id="cuSave" type="button">Save customer</button></div>
+</dialog>
 <dialog id="catDlg">
   <h2 id="catTitle">Add item</h2>
   <label class="field"><span>Part / Model No</span><input id="c_part"></label>
@@ -217,7 +239,7 @@ dialog h2{margin:0 0 14px;font-size:19px}
   <input type="file" id="impFile" accept=".xlsx,.xls,.csv" style="margin-bottom:12px">
   <div id="impBody"></div>
 </dialog>
-<datalist id="catParts"></datalist><datalist id="catNames"></datalist>
+<datalist id="catParts"></datalist><datalist id="catNames"></datalist><datalist id="custNames"></datalist>
 <div id="toast" class="hide"></div>
 
 <script>
@@ -225,7 +247,7 @@ const SUPABASE_URL = 'https://mbmrzyhcjivrbiaayiah.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_NS2LViVIr9dN1UJ_Qjralg_fPdxOnHA';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const S = { cat: [], catLoaded: false, catEdit: null, catQ: '', act: [], actLoaded: false, af: { user: '', ent: '', from: '', to: '' }, co: {}, recovery: false, uid: '', can: {}, roles: [], me: '', dk: '', view: 'leads', items: [], repY: String(new Date().getFullYear()), repM: '', role: '', team: [], ws: null, wsName: '', stages: [], leads: [], filter: 'all', q: '', editId: null, mode: 'login' };
+const S = { custs: [], contacts: [], custLoaded: false, leadCust: null, custQ: '', custEdit: null, cat: [], catLoaded: false, catEdit: null, catQ: '', act: [], actLoaded: false, af: { user: '', ent: '', from: '', to: '' }, co: {}, recovery: false, uid: '', can: {}, roles: [], me: '', dk: '', view: 'leads', items: [], repY: String(new Date().getFullYear()), repM: '', role: '', team: [], ws: null, wsName: '', stages: [], leads: [], filter: 'all', q: '', editId: null, mode: 'login' };
 const $ = id => document.getElementById(id);
 if (location.hash.includes('type=recovery')) S.recovery = true;
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -383,9 +405,10 @@ async function loadData() {
   S.team = tm.data || [];
   S.items = it.data || [];
   if (!S.catLoaded) loadCat();
+  if (!S.custLoaded) loadCust();
   S.actLoaded = false;
   S.roles = rl.data && rl.data.length ? rl.data : [{ role: 'agent' }, { role: 'owner' }];
-  S.can = S.roles.find(r => r.role === S.role) || (S.role === 'owner' ? { manage_team: true, add_leads: true, edit_leads: true, delete_leads: true, view_activity: true, view_all_leads: true, manage_catalogue: true } : { add_leads: true, edit_leads: true, delete_leads: true });
+  S.can = S.roles.find(r => r.role === S.role) || (S.role === 'owner' ? { manage_team: true, add_leads: true, edit_leads: true, delete_leads: true, view_activity: true, view_all_leads: true, manage_catalogue: true, manage_customers: true } : { add_leads: true, edit_leads: true, delete_leads: true });
 }
 
 /* ---------- Render ---------- */
@@ -485,6 +508,9 @@ function openLead(id, presetStage) {
   if (!l && !S.can.view_all_leads) $('f_assign').value = S.uid;
   $('f_price_type').innerHTML = '<option value="">None (enter prices myself)</option>' + (S.co.price_types || []).map(t => '<option>' + esc(t) + '</option>').join('');
   $('f_price_type').value = l && l.price_type ? l.price_type : '';
+  S.leadCust = l && l.customer_id ? l.customer_id : null;
+  fillContactSel(S.leadCust, l && l.contact_id);
+  custNote();
   if (presetStage) $('f_stage').value = presetStage;
   syncOutcome();
   $('del').classList.toggle('hide', !l || !S.can.delete_leads);
@@ -501,7 +527,12 @@ async function saveLead() {
   const kind = st ? st.kind : 'open';
   if (kind === 'won' && !$('f_won_price').value) { $('dlgErr').textContent = 'Enter the final price for a won deal.'; return; }
   if (kind === 'lost' && !$('f_lost_reason').value.trim()) { $('dlgErr').textContent = 'Enter the reason for loss.'; return; }
+  let custId = S.leadCust;
+  if (!custId && name && $('f_newcust').checked && (S.can.add_leads || S.can.manage_customers)) custId = await createCustFromForm();
+  let contactId = $('f_contact_sel').value || null;
+  if (custId && !contactId) contactId = await ensureContact(custId);
   const row = {
+    customer_id: custId, contact_id: contactId,
     name, phone: $('f_phone').value.trim() || null, email: $('f_email').value.trim() || null,
     source: $('f_source').value.trim() || null, stage_id: $('f_stage').value, notes: $('f_notes').value.trim() || null,
     follow_up_on: $('f_follow_up_on').value || null,
@@ -539,6 +570,7 @@ async function saveLead() {
   $('dlg').close();
   await loadData();
   render();
+  loadCust();
   toast('Lead saved');
 }
 
@@ -575,7 +607,7 @@ function renderTeam() {
   $('teamList').querySelectorAll('button[data-rm]').forEach(b => b.onclick = () => removeMember(b.dataset.rm));
 }
 
-const RIGHTS = [['manage_team', 'Manage team'], ['add_leads', 'Add leads'], ['edit_leads', 'Edit leads'], ['delete_leads', 'Delete leads'], ['view_activity', 'View activity'], ['view_all_leads', 'See all leads'], ['manage_catalogue', 'Manage catalogue']];
+const RIGHTS = [['manage_team', 'Manage team'], ['add_leads', 'Add leads'], ['edit_leads', 'Edit leads'], ['delete_leads', 'Delete leads'], ['view_activity', 'View activity'], ['view_all_leads', 'See all leads'], ['manage_catalogue', 'Manage catalogue'], ['manage_customers', 'Manage customers']];
 
 function renderRoles() {
   $('roleList').innerHTML = '<table class="tbl"><thead><tr><th>Role</th>' + RIGHTS.map(g => '<th>' + g[1] + '</th>').join('') + '<th></th></tr></thead><tbody>' +
@@ -588,9 +620,10 @@ function renderRoles() {
 
 async function saveRights(role, right, val) {
   const r = S.roles.find(x => x.role === role) || {};
-  const v = { manage_team: !!r.manage_team, add_leads: !!r.add_leads, edit_leads: !!r.edit_leads, delete_leads: !!r.delete_leads, view_activity: !!r.view_activity, view_all_leads: !!r.view_all_leads, manage_catalogue: !!r.manage_catalogue };
+  const v = {};
+  RIGHTS.forEach(g => { v[g[0]] = !!r[g[0]]; });
   v[right] = val;
-  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: role, p_manage: v.manage_team, p_add: v.add_leads, p_edit: v.edit_leads, p_delete: v.delete_leads, p_view: v.view_activity, p_all: v.view_all_leads, p_cat: v.manage_catalogue });
+  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: role, p_rights: v });
   $('teamErr').textContent = error ? error.message : '';
   await boot();
   fitTeamDlg();
@@ -602,7 +635,7 @@ async function addRole() {
   const name = $('t_newrole').value.trim();
   if (!name) { $('teamErr').textContent = 'Enter a role name.'; return; }
   if (S.roles.some(r => r.role.toLowerCase() === name.toLowerCase())) { $('teamErr').textContent = 'That role already exists.'; return; }
-  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: name, p_manage: false, p_add: false, p_edit: false, p_delete: false, p_view: false, p_all: false, p_cat: false });
+  const { error } = await sb.rpc('ld_save_role', { wid: S.ws, rname: name, p_rights: {} });
   $('teamErr').textContent = error ? error.message : '';
   if (error) return;
   $('t_newrole').value = '';
@@ -868,7 +901,9 @@ async function makeQuotePdf(mode) {
   doc.text('Quote no: ' + qno, W - M, 24, { align: 'right' });
   doc.text('Date: ' + new Date().toLocaleDateString('en-GB'), W - M, 29, { align: 'right' });
   y = Math.max(y, 34) + 4;
-  const to = [$('f_name').value.trim(), $('f_contact_person').value.trim() ? 'Kind Attn: ' + $('f_contact_person').value.trim() : ''].concat(doc.splitTextToSize($('f_address').value.trim(), 90), [$('f_phone').value.trim(), $('f_email').value.trim()]).filter(Boolean);
+  const cu = S.custs.find(c => c.id === S.leadCust), ct = S.contacts.find(x => x.id === $('f_contact_sel').value);
+  const attn = $('f_contact_person').value.trim();
+  const to = [$('f_name').value.trim(), attn ? 'Kind Attn: ' + attn + (ct && ct.designation ? ', ' + ct.designation : '') : ''].concat(doc.splitTextToSize($('f_address').value.trim(), 90), [cu && cu.gstin ? 'GSTIN: ' + cu.gstin : '', $('f_phone').value.trim(), $('f_email').value.trim()]).filter(Boolean);
   doc.setFont('helvetica', 'bold');
   doc.text('To:', M, y);
   doc.setFont('helvetica', 'normal');
@@ -934,6 +969,231 @@ async function makeQuotePdf(mode) {
     toast('PDF saved to your downloads');
   }
   doc.save(fname);
+}
+
+/* ---------- Customers ---------- */
+async function pageAll(table) {
+  let all = [], from = 0;
+  for (;;) {
+    const { data, error } = await sb.from(table).select('*').eq('workspace_id', S.ws).order('created_at').range(from, from + 999);
+    if (error || !data) break;
+    all = all.concat(data);
+    if (data.length < 1000) break;
+    from += 1000;
+  }
+  return all;
+}
+
+async function loadCust() {
+  S.custLoaded = true;
+  S.custs = (await pageAll('ld_customers')).sort((a, b) => a.name.localeCompare(b.name));
+  S.contacts = await pageAll('ld_contacts');
+  $('custNames').innerHTML = S.custs.map(c => '<option value="' + esc(c.name) + '"></option>').join('');
+  if (S.view === 'cus') renderCust();
+}
+
+function fillContactSel(cid, pick) {
+  const cs = cid ? S.contacts.filter(x => x.customer_id === cid) : [];
+  $('f_contact_sel').innerHTML = '<option value="">(type below, or none)</option>' + cs.map(x => '<option value="' + x.id + '">' + esc(x.name + (x.designation ? ', ' + x.designation : '')) + '</option>').join('');
+  $('f_contact_sel').value = pick || '';
+  $('f_contact_sel').parentElement.classList.toggle('hide', !cs.length);
+}
+
+function custNote() {
+  const nm = $('f_name').value.trim();
+  $('custNote').classList.toggle('hide', !S.leadCust);
+  $('newCustWrap').classList.toggle('hide', !!S.leadCust || !nm || !(S.can.add_leads || S.can.manage_customers));
+}
+
+function linkCust(cid) {
+  const c = S.custs.find(x => x.id === cid);
+  S.leadCust = c ? c.id : null;
+  if (c) {
+    $('f_name').value = c.name;
+    $('f_phone').value = c.phone || '';
+    $('f_email').value = c.email || '';
+    $('f_address').value = c.address || '';
+    if (c.price_type && (S.co.price_types || []).includes(c.price_type)) $('f_price_type').value = c.price_type;
+  }
+  fillContactSel(S.leadCust, '');
+  custNote();
+}
+
+function pickContact() {
+  const x = S.contacts.find(k => k.id === $('f_contact_sel').value);
+  if (!x) return;
+  $('f_contact_person').value = x.name;
+  if (x.phone) $('f_phone').value = x.phone;
+  if (x.email) $('f_email').value = x.email;
+}
+
+async function createCustFromForm() {
+  const phone = $('f_phone').value.trim();
+  const digits = phone.replace(/\D/g, '');
+  const dupe = digits ? S.custs.find(c => c.phone && c.phone.replace(/\D/g, '') === digits) : null;
+  if (dupe && confirm(dupe.name + ' already has this phone number. Link this lead to ' + dupe.name + '? (Cancel creates a separate customer.)')) { S.leadCust = dupe.id; return dupe.id; }
+  const { data, error } = await sb.from('ld_customers').insert({ workspace_id: S.ws, name: $('f_name').value.trim(), phone: phone || null,
+    email: $('f_email').value.trim() || null, address: $('f_address').value.trim() || null, price_type: $('f_price_type').value || null }).select('id').single();
+  if (error) { toast('Customer not saved: ' + error.message); return null; }
+  return data.id;
+}
+
+async function ensureContact(cid) {
+  const nm = $('f_contact_person').value.trim();
+  if (!nm) return null;
+  const k = S.contacts.find(x => x.customer_id === cid && x.name.toLowerCase() === nm.toLowerCase());
+  if (k) return k.id;
+  const { data, error } = await sb.from('ld_contacts').insert({ workspace_id: S.ws, customer_id: cid, name: nm, phone: $('f_phone').value.trim() || null, email: $('f_email').value.trim() || null }).select('id').single();
+  return error ? null : data.id;
+}
+
+function custStats() {
+  const m = {};
+  S.leads.forEach(l => {
+    if (!l.customer_id) return;
+    const a = m[l.customer_id] || (m[l.customer_id] = { n: 0, won: 0, wonVal: 0 });
+    a.n++;
+    if (kindOf(l) === 'won') { a.won++; a.wonVal += Number(l.won_price) || 0; }
+  });
+  return m;
+}
+
+function custRowsHtml() {
+  const q = (S.custQ || '').toLowerCase();
+  const st = custStats();
+  const rows = S.custs.filter(c => !q || [c.name, c.phone, c.email, c.gstin].concat(S.contacts.filter(k => k.customer_id === c.id).map(k => k.name)).join(' ').toLowerCase().includes(q));
+  $('cuCount').textContent = rows.length + ' of ' + S.custs.length + ' customers' + (rows.length > 200 ? ' (showing the first 200)' : '');
+  $('cuTbl').innerHTML = rows.length
+    ? '<table class="tbl dtl"><thead><tr><th>Customer</th><th>Contact persons</th><th>Phone</th><th>Price list</th><th>Leads</th><th>Won</th><th>Won value</th></tr></thead><tbody>' +
+      rows.slice(0, 200).map(c => {
+        const a = st[c.id] || { n: 0, won: 0, wonVal: 0 };
+        return '<tr data-cuid="' + c.id + '"><td><b>' + esc(c.name) + '</b></td><td>' + esc(S.contacts.filter(k => k.customer_id === c.id).map(k => k.name).join(', ')) + '</td><td>' + esc(c.phone || '') + '</td><td>' + esc(c.price_type || '') + '</td><td>' + a.n + '</td><td>' + a.won + '</td><td>' + num(a.wonVal) + '</td></tr>';
+      }).join('') + '</tbody></table>'
+    : '<div class="empty">' + (S.custs.length ? 'No customers match.' : 'No customers yet. Add one, or create them from your existing leads.') + '</div>';
+  $('cuTbl').querySelectorAll('tr[data-cuid]').forEach(r => r.onclick = () => openCust(r.dataset.cuid));
+}
+
+function renderCust() {
+  const canAdd = !!(S.can.add_leads || S.can.manage_customers);
+  const unlinked = S.leads.some(l => !l.customer_id && l.name && l.name.trim());
+  $('vCus').innerHTML = '<div class="bar" style="flex-wrap:wrap"><input id="cuQ" type="search" placeholder="Search name, contact person, phone, email or GSTIN" value="' + esc(S.custQ || '') + '">' +
+    (canAdd ? '<button class="btn" id="cuAdd">Add customer</button>' : '') +
+    (S.can.manage_customers && unlinked ? '<button class="btn ghost" id="cuFromLeads">Create from existing leads</button>' : '') + '</div>' +
+    '<div class="card"><h3 id="cuCount"></h3><div id="cuTbl" style="overflow-x:auto"></div></div>';
+  $('cuQ').oninput = e => { S.custQ = e.target.value; custRowsHtml(); };
+  if (canAdd) $('cuAdd').onclick = () => openCust(null);
+  if (S.can.manage_customers && unlinked) $('cuFromLeads').onclick = custFromLeads;
+  custRowsHtml();
+}
+
+async function custFromLeads() {
+  const n = new Set(S.leads.filter(l => !l.customer_id && l.name && l.name.trim()).map(l => l.name.trim().toLowerCase())).size;
+  if (!confirm('Create customer records from your existing leads? About ' + n + ' customer names will be added, and the leads linked to them.')) return;
+  const { data, error } = await sb.rpc('ld_customers_from_leads', { wid: S.ws });
+  if (error) { toast(error.message); return; }
+  await loadData();
+  await loadCust();
+  render();
+  toast(data + ' customers created');
+}
+
+function addContactRow(k) {
+  k = k || {};
+  const d = document.createElement('div');
+  d.className = 'crow';
+  d.dataset.id = k.id || '';
+  d.innerHTML = '<input class="k_name" placeholder="Name" value="' + esc(k.name) + '"><input class="k_des" placeholder="Designation" value="' + esc(k.designation) + '">' +
+    '<input class="k_phone" placeholder="Phone" value="' + esc(k.phone) + '"><input class="k_email" placeholder="Email" value="' + esc(k.email) + '">' +
+    '<button type="button" class="x" aria-label="Remove contact person">&times;</button>';
+  d.querySelector('.x').onclick = () => d.remove();
+  $('cu_contacts').appendChild(d);
+}
+
+function custHist(c) {
+  const ls = S.leads.filter(l => l.customer_id === c.id);
+  if (!ls.length) return '<div style="color:var(--mute);font-size:13px">No leads yet for this customer.</div>';
+  const won = ls.filter(l => kindOf(l) === 'won');
+  const last = {};
+  ls.forEach(l => itemsOf(l.id).forEach(i => {
+    const key = (i.part_no || i.item || '').toLowerCase();
+    if (i.price_quoted == null || !key) return;
+    if (!last[key] || l.created_at > last[key].at) last[key] = { name: [i.item, i.part_no].filter(Boolean).join(' - '), price: i.price_quoted, at: l.created_at };
+  }));
+  const d = iso => new Date(iso).toLocaleDateString('en-GB');
+  return '<div style="font-weight:600;margin:4px 0 6px">History</div><div style="font-size:13px;margin-bottom:6px">' + ls.length + ' leads \u00b7 ' + won.length + ' won (' + num(won.reduce((a, l) => a + (Number(l.won_price) || 0), 0)) + ')</div>' +
+    '<div style="overflow-x:auto;max-height:190px">' + tbl(ls.map(l => ({ 'Date': d(l.created_at), 'Items': itemLine(itemsOf(l.id)) || '-', 'Quoted (excl. GST)': sum(itemsOf(l.id), 'price_quoted'), 'Status': stageOf(l.stage_id) ? stageOf(l.stage_id).name : '' }))) + '</div>' +
+    '<div style="font-weight:600;margin:10px 0 6px">Last price quoted for each item</div><div style="overflow-x:auto;max-height:160px">' +
+    tbl(Object.values(last).sort((a, b) => (a.at < b.at ? 1 : -1)).map(x => ({ 'Item': x.name, 'Price': x.price, 'Date': d(x.at) }))) + '</div>';
+}
+
+function openCust(id) {
+  S.custEdit = id || null;
+  const c = id ? S.custs.find(x => x.id === id) : null;
+  $('custTitle').textContent = c ? c.name : 'Add customer';
+  $('cu_name').value = c ? c.name : '';
+  $('cu_phone').value = c && c.phone ? c.phone : '';
+  $('cu_email').value = c && c.email ? c.email : '';
+  $('cu_gstin').value = c && c.gstin ? c.gstin : '';
+  $('cu_addr').value = c && c.address ? c.address : '';
+  $('cu_pt').innerHTML = '<option value="">None</option>' + (S.co.price_types || []).map(t => '<option>' + esc(t) + '</option>').join('');
+  $('cu_pt').value = c && c.price_type ? c.price_type : '';
+  $('cu_contacts').innerHTML = '';
+  const cs = c ? S.contacts.filter(k => k.customer_id === c.id) : [];
+  (cs.length ? cs : [{}]).forEach(addContactRow);
+  $('cuHist').innerHTML = c ? custHist(c) : '';
+  const ed = c ? !!(S.can.manage_customers || c.created_by === S.uid) : !!(S.can.add_leads || S.can.manage_customers);
+  $('custDlg').querySelectorAll('input,textarea,select').forEach(x => { x.disabled = !ed; });
+  $('cuSave').classList.toggle('hide', !ed);
+  $('cuAddContact').classList.toggle('hide', !ed);
+  $('cuDel').classList.toggle('hide', !c || !S.can.manage_customers);
+  $('cuNewLead').classList.toggle('hide', !c || !S.can.add_leads);
+  $('cuErr').textContent = '';
+  $('custDlg').showModal();
+}
+
+async function saveCust() {
+  const name = $('cu_name').value.trim();
+  if (!name) { $('cuErr').textContent = 'Enter the customer name.'; return; }
+  const phone = $('cu_phone').value.trim(), digits = phone.replace(/\D/g, '');
+  const dupe = digits && !S.custEdit ? S.custs.find(c => c.phone && c.phone.replace(/\D/g, '') === digits) : null;
+  if (dupe && !confirm(dupe.name + ' already has this phone number. Save as a separate customer anyway?')) return;
+  const row = { workspace_id: S.ws, name: name, phone: phone || null, email: $('cu_email').value.trim() || null, gstin: $('cu_gstin').value.trim().toUpperCase() || null,
+    address: $('cu_addr').value.trim() || null, price_type: $('cu_pt').value || null, updated_at: new Date().toISOString() };
+  let id = S.custEdit, res;
+  if (id) res = await sb.from('ld_customers').update(row).eq('id', id);
+  else {
+    res = await sb.from('ld_customers').insert(row).select('id').single();
+    if (!res.error) id = res.data.id;
+  }
+  if (res.error) { $('cuErr').textContent = res.error.code === '23505' ? 'A customer with this GSTIN already exists.' : res.error.message; return; }
+  const rows = [...document.querySelectorAll('#cu_contacts .crow')].map(d => ({ id: d.dataset.id || null, name: d.querySelector('.k_name').value.trim(),
+    designation: d.querySelector('.k_des').value.trim() || null, phone: d.querySelector('.k_phone').value.trim() || null, email: d.querySelector('.k_email').value.trim() || null })).filter(x => x.name);
+  const keep = rows.filter(x => x.id).map(x => x.id);
+  const gone = S.contacts.filter(k => k.customer_id === id && !keep.includes(k.id)).map(k => k.id);
+  if (gone.length) {
+    const dl = await sb.from('ld_contacts').delete().in('id', gone);
+    if (dl.error) { $('cuErr').textContent = dl.error.message; return; }
+  }
+  for (const x of rows) {
+    const { id: kid, ...f } = x;
+    const body = { ...f, customer_id: id, workspace_id: S.ws };
+    const r = kid ? await sb.from('ld_contacts').update(body).eq('id', kid) : await sb.from('ld_contacts').insert(body);
+    if (r.error) { $('cuErr').textContent = r.error.message; return; }
+  }
+  $('custDlg').close();
+  await loadCust();
+  toast('Customer saved');
+}
+
+async function delCust() {
+  if (!S.custEdit || !confirm('Delete this customer record? Their leads and quotes stay, but are no longer linked to it.')) return;
+  const { error } = await sb.from('ld_customers').delete().eq('id', S.custEdit);
+  if (error) { $('cuErr').textContent = error.message; return; }
+  $('custDlg').close();
+  await loadData();
+  await loadCust();
+  render();
+  toast('Customer deleted');
 }
 
 /* ---------- Catalogue ---------- */
@@ -1176,13 +1436,13 @@ async function impGo() {
   toast('Price list imported');
 }
 
-const ENT_ONE = { catalogue: 'catalogue', lead: 'lead', item: 'item', team: 'team member', role: 'role', status: 'status', company: 'company details', quote: 'quotation' };
-const ENT_ALL = { lead: 'Leads', item: 'Items', team: 'Team', role: 'Roles and rights', status: 'Statuses', company: 'Company details', quote: 'Quotations', catalogue: 'Catalogue' };
+const ENT_ONE = { customer: 'customer', contact: 'contact person', catalogue: 'catalogue', lead: 'lead', item: 'item', team: 'team member', role: 'role', status: 'status', company: 'company details', quote: 'quotation' };
+const ENT_ALL = { lead: 'Leads', item: 'Items', team: 'Team', role: 'Roles and rights', status: 'Statuses', company: 'Company details', quote: 'Quotations', catalogue: 'Catalogue', customer: 'Customers', contact: 'Contact persons' };
 const FLD = { name: 'Customer', contact_person: 'Contact person', phone: 'Phone', email: 'Email', address: 'Address', source: 'Source', stage_id: 'Status', assigned_to: 'Assigned to', notes: 'Notes',
   follow_up_on: 'Follow-up', won_price: 'Won price', lost_reason: 'Lost reason', pay_terms: 'Payment terms', delivery: 'Delivery time', warranty: 'Warranty',
   validity: 'Validity', remarks: 'Remarks', quote_no: 'Quote no', quote_date: 'Quote date', item: 'Item', part_no: 'Part no', quantity: 'Qty',
   price_quoted: 'Price quoted', target_price: 'Target price', gst_rate: 'GST %', role: 'Role', manage_team: 'Manage team', add_leads: 'Add leads',
-  edit_leads: 'Edit leads', delete_leads: 'Delete leads', view_activity: 'View activity', kind: 'Type', gstin: 'GSTIN', bank: 'Bank details' };
+  edit_leads: 'Edit leads', delete_leads: 'Delete leads', view_activity: 'View activity', kind: 'Type', gstin: 'GSTIN', bank: 'Bank details', customer_id: 'Customer record', contact_id: 'Contact', price_type: 'Price list', designation: 'Designation' };
 const fmtAt = iso => new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const actUser = a => (a.user_email || 'database').split('@')[0];
 
@@ -1190,6 +1450,8 @@ function fv(k, v) {
   if (v == null || v === '') return '(blank)';
   if (k === 'stage_id') { const s = stageOf(v); return s ? s.name : '(removed status)'; }
   if (k === 'assigned_to') return who(v);
+  if (k === 'customer_id') { const c = S.custs.find(x => x.id === v); return c ? c.name : '(unknown)'; }
+  if (k === 'contact_id') { const c = S.contacts.find(x => x.id === v); return c ? c.name : '(unknown)'; }
   if (typeof v === 'boolean') return v ? 'yes' : 'no';
   return String(v);
 }
@@ -1321,6 +1583,8 @@ function renderView() {
   if (S.view === 'fu') renderFu();
   $('vCat').classList.toggle('hide', S.view !== 'cat');
   if (S.view === 'cat') renderCatalogue();
+  $('vCus').classList.toggle('hide', S.view !== 'cus');
+  if (S.view === 'cus') renderCust();
 }
 
 function hbars(rows, pre) {
@@ -1513,6 +1777,17 @@ $('outOthers').onclick = signOutOthers;
 $('pdf').onclick = () => makeQuotePdf('save');
 $('pdfShare').onclick = () => makeQuotePdf('share');
 $('catSave').onclick = saveCat;
+$('cuSave').onclick = saveCust;
+$('cuDel').onclick = delCust;
+$('cuClose').onclick = () => $('custDlg').close();
+$('cuAddContact').onclick = () => addContactRow({});
+$('cuNewLead').onclick = () => { const id = S.custEdit; $('custDlg').close(); openLead(null); linkCust(id); };
+$('f_contact_sel').onchange = pickContact;
+$('f_name').onchange = e => {
+  const v = e.target.value.trim().toLowerCase();
+  const c = S.custs.find(x => x.name.toLowerCase() === v);
+  if (c) linkCust(c.id); else { S.leadCust = null; fillContactSel(null, ''); custNote(); }
+};
 $('catDel').onclick = delCat;
 $('catCancel').onclick = () => $('catDlg').close();
 $('impFile').onchange = e => {
