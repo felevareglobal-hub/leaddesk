@@ -1484,6 +1484,26 @@ function actRows() {
 
 const actLine = a => ({ 'When': fmtAt(a.at), 'Person': actUser(a), 'Type': ENT_ONE[a.entity] || a.entity, 'What': actText(a) });
 
+function actTable(rows) {
+  if (!rows.length) return '<div class="empty">No activity yet.</div>';
+  return '<table class="tbl"><thead><tr><th>When</th><th>Person</th><th>Type</th><th>What</th><th></th></tr></thead><tbody>' + rows.map(a => {
+    const l = actLine(a);
+    const r = a.entity === 'lead' && a.action === 'delete' && a.snapshot
+      ? (a.restored ? 'Restored' : (S.can.add_leads ? '<button class="btn" data-rid="' + a.id + '" type="button">Restore</button>' : ''))
+      : '';
+    return '<tr><td>' + esc(l.When) + '</td><td>' + esc(l.Person) + '</td><td>' + esc(l.Type) + '</td><td>' + esc(l.What) + '</td><td>' + r + '</td></tr>';
+  }).join('') + '</tbody></table>';
+}
+
+async function restoreLead(aid) {
+  if (!confirm('Restore this deleted lead, with its items?')) return;
+  const { error } = await sb.rpc('ld_restore_lead', { wid: S.ws, aid: Number(aid) });
+  if (error) { toast(error.message); return; }
+  await loadData();
+  render();
+  toast('Lead restored');
+}
+
 async function renderAct() {
   if (!S.actLoaded) {
     $('vAct').innerHTML = '<div class="empty">Loading activity...</div>';
@@ -1500,13 +1520,14 @@ async function renderAct() {
     '<select id="aE">' + opt('', 'All types', !S.af.ent) + Object.keys(ENT_ALL).map(k => opt(k, ENT_ALL[k], S.af.ent === k)).join('') + '</select>' +
     '<input type="date" id="aF" value="' + esc(S.af.from) + '" aria-label="From date"><input type="date" id="aT" value="' + esc(S.af.to) + '" aria-label="To date">' +
     '<button class="btn ghost" id="aR">Refresh</button><button class="btn" id="aX">Download Excel</button></div>' +
-    '<div class="card"><h3>' + rows.length + ' entries' + (rows.length > 300 ? ' (showing the latest 300)' : '') + '</h3><div style="overflow-x:auto">' + tbl(rows.slice(0, 300).map(actLine)) + '</div></div>';
+    '<div class="card"><h3>' + rows.length + ' entries' + (rows.length > 300 ? ' (showing the latest 300)' : '') + '</h3><div style="overflow-x:auto">' + actTable(rows.slice(0, 300)) + '</div></div>';
   $('aU').onchange = e => { S.af.user = e.target.value; renderAct(); };
   $('aE').onchange = e => { S.af.ent = e.target.value; renderAct(); };
   $('aF').onchange = e => { S.af.from = e.target.value; renderAct(); };
   $('aT').onchange = e => { S.af.to = e.target.value; renderAct(); };
   $('aR').onclick = () => { S.actLoaded = false; renderAct(); };
   $('aX').onclick = exportAct;
+  $('vAct').querySelectorAll('button[data-rid]').forEach(b => b.onclick = () => restoreLead(b.dataset.rid));
 }
 
 function exportAct() {
