@@ -1564,6 +1564,39 @@ function exportAct() {
   XLSX.writeFile(wb, 'Lynco_activity_' + new Date().toLocaleDateString('en-CA') + '.xlsx');
 }
 
+function waNum(p) {
+  let d = String(p || '').replace(/\D/g, '').replace(/^0+/, '');
+  if (d.length === 10) d = '91' + d;
+  return d;
+}
+
+function fuMsg(l) {
+  const what = itemsOf(l.id).map(i => i.item || i.part_no).filter(Boolean).slice(0, 3).join(', ');
+  return 'Hello ' + (l.contact_person || l.name) + ', this is ' + (S.me || 'the team') + ' from ' + S.wsName + '. ' +
+    (l.quote_no ? 'Following up on our quotation ' + l.quote_no : 'Following up on your enquiry') + (what ? ' for ' + what : '') +
+    '. Please let us know if you need any more details or would like to go ahead.';
+}
+
+function fuWhatsApp() {
+  const f = fuLists();
+  if (!f.over.length && !f.now.length) { toast('Nothing is due today.'); return; }
+  const d = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+  const out = ['Follow-ups for ' + d + (S.me ? ' - ' + S.me : '')];
+  let n = 0;
+  const sect = (title, ls, showDate) => {
+    if (!ls.length) return;
+    out.push('', title + ' (' + ls.length + '):');
+    ls.slice(0, 12).forEach(l => {
+      const it = itemLine(itemsOf(l.id));
+      out.push((++n) + '. ' + l.name + (l.contact_person ? ' (' + l.contact_person + ')' : '') + (l.phone ? ', ' + l.phone : '') + (it ? ', ' + it : '') + (showDate ? ', due ' + l.follow_up_on : ''));
+    });
+    if (ls.length > 12) out.push('+' + (ls.length - 12) + ' more in Lynco');
+  };
+  sect('Overdue', f.over, true);
+  sect('Due today', f.now, false);
+  window.open('https://wa.me/?text=' + encodeURIComponent(out.join('\n')), '_blank');
+}
+
 function fuLists() {
   const today = new Date().toLocaleDateString('en-CA');
   const end = new Date(Date.now() + 7 * 86400000).toLocaleDateString('en-CA');
@@ -1580,7 +1613,7 @@ function fuLists() {
 function fuRow(l, late) {
   const its = itemsOf(l.id);
   return '<tr data-id="' + l.id + '"><td><b>' + esc(l.name) + '</b>' + (l.contact_person ? '<br>' + esc(l.contact_person) : '') + '</td>' +
-    '<td>' + (l.phone ? '<a href="tel:' + esc(l.phone.replace(/[^+\d]/g, '')) + '">' + esc(l.phone) + '</a>' : '') + '</td>' +
+    '<td>' + (l.phone ? '<a href="tel:' + esc(l.phone.replace(/[^+\d]/g, '')) + '">' + esc(l.phone) + '</a>' + (waNum(l.phone) ? '<br><a href="' + esc('https://wa.me/' + waNum(l.phone) + '?text=' + encodeURIComponent(fuMsg(l))) + '" target="_blank" rel="noopener" data-walead="' + l.id + '">WhatsApp</a>' : '') : '') + '</td>' +
     '<td>' + esc(itemLine(its) || '-') + '</td>' +
     '<td' + (late ? ' class="late"' : '') + '>' + esc(l.follow_up_on) + '</td>' +
     '<td>' + esc(l.assigned_to ? who(l.assigned_to) : 'Unassigned') + '</td>' +
@@ -1596,13 +1629,15 @@ function fuCard(title, ls, late) {
 function renderFu() {
   const f = fuLists();
   const html = fuCard('Overdue', f.over, true) + fuCard('Due today', f.now, false) + fuCard('Next 7 days', f.soon, false);
-  $('vFu').innerHTML = html || '<div class="card"><div class="empty">Nothing is due. Follow-up dates you set on open leads show here.</div></div>';
+  $('vFu').innerHTML = '<div class="bar"><button class="btn" id="fuWa" type="button">WhatsApp today\u2019s follow-ups</button></div>' + (html || '<div class="card"><div class="empty">Nothing is due. Follow-up dates you set on open leads show here.</div></div>');
   $('vFu').querySelectorAll('button[data-done]').forEach(b => b.onclick = () => {
     const v = $('vFu').querySelector('input[data-nx="' + b.dataset.done + '"]').value;
     if (!v && !confirm('No next date chosen. Clear the follow-up for this lead?')) return;
     fuDone(b.dataset.done, v);
   });
   $('vFu').querySelectorAll('tr[data-id]').forEach(r => r.onclick = e => { if (!e.target.closest('input,button,a')) openLead(r.dataset.id); });
+  $('fuWa').onclick = fuWhatsApp;
+  $('vFu').querySelectorAll('a[data-walead]').forEach(a => a.onclick = () => { sb.rpc('ld_note', { wid: S.ws, lid: a.dataset.walead, txt: 'WhatsApp follow-up message opened' }); });
 }
 
 async function fuDone(id, next) {
