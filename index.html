@@ -189,6 +189,10 @@ dialog h2{margin:0 0 14px;font-size:19px}
   <label class="field"><span>Change your password (at least 8 characters)</span><input id="t_pw" type="password" autocomplete="new-password"></label>
   <div class="acts" style="margin:-4px 0 14px"><button class="btn ghost" id="pwSave" type="button">Change password</button></div>
   <div class="acts" style="margin:-4px 0 14px"><button class="btn ghost" id="outOthers" type="button">Sign out all other devices</button></div>
+  <div style="font-weight:600;margin:4px 0 6px">Daily follow-up reminder</div>
+  <div style="font-size:13px;color:var(--mute);margin-bottom:6px">A notification at about 8:30 am, such as "3 due today, 1 overdue", on this device. On iPhone, Lynco must be added to the Home Screen first.</div>
+  <div class="acts" style="margin:0 0 6px;justify-content:flex-start"><button class="btn ghost" id="pushOn" type="button">Turn on on this device</button><button class="btn ghost" id="pushOff" type="button">Turn off</button></div>
+  <div id="pushStat" style="font-size:13px;margin-bottom:14px"></div>
   <div id="ownerPart">
   <label class="field"><span>Company name (shown on quotes)</span><input id="t_company"></label>
   <label class="field"><span>Address (shown on quotation PDF)</span><textarea id="t_addr" rows="2"></textarea></label>
@@ -277,6 +281,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const S = { custs: [], contacts: [], custLoaded: false, leadCust: null, custQ: '', custEdit: null, cat: [], catLoaded: false, catEdit: null, catQ: '', act: [], actLoaded: false, af: { user: '', ent: '', from: '', to: '' }, co: {}, recovery: false, uid: '', can: {}, roles: [], me: '', dk: '', view: 'leads', items: [], repY: String(new Date().getFullYear()), repM: '', role: '', team: [], ws: null, wsName: '', stages: [], leads: [], filter: 'all', q: '', editId: null, mode: 'login' };
 const $ = id => document.getElementById(id);
 if (location.hash.includes('type=recovery')) S.recovery = true;
+if (new URLSearchParams(location.search).get('view') === 'fu') S.view = 'fu';
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ESC[c]);
 
@@ -368,6 +373,50 @@ async function signOutOthers() {
   const { error } = await sb.auth.signOut({ scope: 'others' });
   $('teamErr').textContent = error ? error.message : '';
   if (!error) toast('Other devices signed out');
+}
+
+const VAPID_PUBLIC = 'BNyrsIRNaDB7snXpEMmOusp7HiIUeHuNeugP8Wzw3loDWyolLIEgSTy_QI4ocAB0TIDt9_i73s8slPKpZD3mgek';
+
+function b64u(str) {
+  const b = (str + '='.repeat((4 - str.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(b), c => c.charCodeAt(0));
+}
+
+async function pushStatus() {
+  const el = $('pushStat');
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { el.textContent = 'This device or browser does not support notifications. On iPhone, add Lynco to the Home Screen and open it from there.'; return; }
+  if (Notification.permission === 'denied') { el.textContent = 'Notifications are blocked for Lynco. Allow them in your phone settings, then try again.'; return; }
+  let on = false;
+  try { const reg = await navigator.serviceWorker.ready; on = !!(await reg.pushManager.getSubscription()); } catch (e) { on = false; }
+  el.textContent = on ? 'Notifications are ON for this device.' : 'Notifications are off for this device.';
+}
+
+async function pushOn() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { pushStatus(); return; }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { pushStatus(); return; }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUBLIC) });
+    const j = sub.toJSON();
+    const { error } = await sb.from('ld_push').upsert({ workspace_id: S.ws, user_id: S.uid, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }, { onConflict: 'endpoint' });
+    if (error) { $('teamErr').textContent = error.message; return; }
+    $('teamErr').textContent = '';
+    toast('Daily reminder turned on');
+  } catch (e) {
+    $('teamErr').textContent = 'Could not turn on notifications: ' + e.message;
+  }
+  pushStatus();
+}
+
+async function pushOff() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) { await sb.from('ld_push').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+  } catch (e) { /* nothing to turn off */ }
+  toast('Daily reminder turned off');
+  pushStatus();
 }
 
 async function changePw() {
@@ -615,6 +664,7 @@ async function deleteLead() {
 const ROLE = { owner: 'Owner', agent: 'User' };
 
 function fitTeamDlg() {
+  pushStatus();
   const mg = !!S.can.manage_team;
   $('ownerPart').classList.toggle('hide', !mg);
   $('teamAdd').classList.toggle('hide', !mg);
@@ -1884,6 +1934,8 @@ $('meSave').onclick = saveMe;
 $('roleAdd').onclick = addRole;
 $('stageAdd').onclick = stageAdd;
 $('pwSave').onclick = changePw;
+$('pushOn').onclick = pushOn;
+$('pushOff').onclick = pushOff;
 $('outOthers').onclick = signOutOthers;
 $('pdf').onclick = () => makeQuotePdf('save');
 $('pdfShare').onclick = () => makeQuotePdf('share');
